@@ -1,5 +1,16 @@
 # Changelog
 
+## v0.2.1
+
+### Changed
+
+- Rewrote WebUI option names and descriptions in plain language so each control is easy to understand without technical knowledge.
+- Renamed the WebUI sections to Performance mode, Automatic game switching, Automatic behavior, Optional helpers, and Technical details.
+- Added plain-language explanations for each item in Technical details, including the heat-control file, heat policy value, GPU speed lock, screen state, battery, kernel, and settings folder.
+- Replaced raw configuration-key notifications with friendly setting names.
+- Clarified safety and heat warnings for Extreme mode and per-game Extreme overrides.
+- Updated mode descriptions for consistency between the WebUI and CLI.
+
 ## v0.2.0
 
 ### Added

@@ -67,9 +67,9 @@ Published releases are built and attached automatically by [`.github/workflows/r
 ## Features
 
 - **Automatic PUBG variant detection** — watches foreground activity and switches gaming/normal profiles by itself.
-- **Three thermal modes** — Stock+, Relaxed Gaming, and Extreme (Unbound), with an explicit thermal-risk confirmation for Extreme.
-- **Per-game thermal overrides** — each supported game profile can automatically run its own mode.
-- **Strict profile hold** — optional drift correction for CPU bounds, GPU lock, and scheduler tuning. Defaults to **Auto** so only Extreme mode is held; Mode B stays under device thermal management.
+- **Three performance modes** — Stock+, Relaxed Gaming, and Extreme, with an explicit heat-risk confirmation for Extreme.
+- **Per-game mode choices** — each supported game profile can automatically use its own mode.
+- **Keep game boost steady** (`strict_hold`) — stops heat control from lowering the gaming settings while you play. Defaults to **Automatic** so only Extreme mode is kept steady; Relaxed Gaming stays under normal heat management.
 - **Screen-off restore** — restores stock when the screen turns off during a game and resumes gaming mode when it returns.
 - **Snapshot and exact restore** — every touched node is recorded once per boot and restored on exit, watcher stop, module removal, or reboot.
 - **Local WebUI + CLI** — controls, live state, diagnostics, logs, and helper settings without cloud dependencies.
@@ -83,7 +83,7 @@ Modes live in [`config/profiles.conf`](config/profiles.conf); percentages are re
 | --- | --- | --- | --- | --- |
 | **A — Stock+** | unchanged | stock | stock | Keeps stock thermal policy, CPU bounds, and GPU policy; applies responsive schedutil tuning and optional helpers. |
 | **B — Relaxed Gaming** | `9` (fallback `13 16`) | floor 35%, max 100% | 85% (BGMI 90%) | Balanced gaming profile. The device thermal service still manages heat for long sessions. |
-| **C — Extreme (Unbound)** | `10` (fallback `13 9`) | floor 55%, max 100% | 100% | **Warning:** relaxes thermal policy for maximum sustained performance. High heat, battery wear, throttling, or shutdown risk. Use active cooling. Requires confirmation in the WebUI. |
+| **C — Extreme** | `10` (fallback `13 9`) | floor 55%, max 100% | 100% | **Warning:** relaxes heat protection for maximum sustained performance. High heat, battery wear, stuttering, or shutdown risk. Use a cooler. Requires confirmation in the WebUI. |
 
 If a `sconfig` value is rejected, HyperWing tries the configured fallback values in order and logs the result.
 
@@ -113,7 +113,7 @@ Known profiles in [`config/games.conf`](config/games.conf):
 
 With `auto_discover=1`, installed packages matching `pubg|bgmi|battlegrounds|pubgm` are picked up too. Use `extra_packages` to add arbitrary package names and `disabled_packages` to exclude them.
 
-Foreground detection checks `cmd activity get-foreground-activity`, then `dumpsys activity activities`, `dumpsys window`, and `dumpsys activity top`. Manual **Apply gaming now** pauses automatic switching until **Restore normal**.
+Foreground detection checks `cmd activity get-foreground-activity`, then `dumpsys activity activities`, `dumpsys window`, and `dumpsys activity top`. Manual **Start gaming mode now** pauses automatic switching until **Back to normal**.
 
 ## Helpers
 
@@ -130,15 +130,14 @@ Missing nodes are skipped and logged. A profile with zero writes reports that cl
 
 Open the module page from your root manager (BakaSU, KernelSU/Next, APatch, or MMRL host). The WebUI calls the bundled CLI through the host's `ksu.exec` bridge, supporting sync, callback, Promise-returning, and MMRL-compatible bridge styles.
 
-Controls include:
+The WebUI uses plain-language labels and explanations for every control:
 
-- Master switch, mode cards, and explicit Extreme confirmation
-- Apply gaming now / restore normal
-- Auto-detection, variant discovery, notifications
-- Per-game thermal mode overrides (with Extreme confirmation)
-- Screen-off restore and strict hold
-- Brightness, charging, GPU, schedutil, and I/O helpers
-- Live status, device diagnostics, screen state, and log viewer
+- **Performance mode** — Stock+, Relaxed Gaming, and Extreme cards with a heat-risk confirmation.
+- **Automatic game switching** — automatic switching, finding other PUBG versions, notifications, other apps to treat as games, ignored games, and per-game mode choices.
+- **Automatic behavior** — return to normal when the screen turns off and keep game boost steady.
+- **Optional helpers** — stable GPU speed, lower screen brightness, charging limit, faster CPU response, and storage performance tweaks.
+- **Technical details** — read-only troubleshooting information with explanations for the heat-control file, heat policy value, GPU speed lock, screen state, battery, kernel, settings folder, and activity log.
+- **Main controls** — master switch, Start gaming mode now, Back to normal, Refresh game detection, and live status.
 
 ## CLI
 
@@ -188,7 +187,7 @@ Build a module ZIP locally:
 
 ```sh
 sh tests/sim_test.sh
-zip -r HyperWing-v0.2.0.zip \
+zip -r HyperWing-v0.2.1.zip \
   module.prop customize.sh post-fs-data.sh service.sh uninstall.sh action.sh \
   bin config webroot tools README.md CHANGELOG.md LICENSE docs
 ```

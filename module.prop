@@ -1,7 +1,7 @@
 id=hyperwing
 name=HyperWing
-version=v0.2.0
-versionCode=2
+version=v0.2.1
+versionCode=3
 author=HyperWing
 description=Adaptive gaming engine for Redmi K50i (xaga/xagain, MT6895). Detects every PUBG Mobile variant, tunes performance and thermals automatically, and restores your stock setup when you leave.
 updateJson=https://raw.githubusercontent.com/yedu1337/HyperWing/main/update.json

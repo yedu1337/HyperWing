@@ -18,6 +18,43 @@
   var lastLog = "";
   var editDirty = { extra_packages: false, disabled_packages: false };
 
+  var CONFIG_LABELS = {
+    enabled: "Main switch",
+    thermal_mode: "Performance mode",
+    auto_detect: "Automatic game switching",
+    auto_discover: "Find other PUBG versions",
+    notify: "Game mode notifications",
+    screen_off_restore: "Return to normal when screen turns off",
+    strict_hold: "Keep game boost steady",
+    helper_gpu: "Stable GPU speed",
+    helper_brightness: "Lower screen brightness",
+    helper_charge: "Limit charging while gaming",
+    schedutil_tune: "Faster CPU response",
+    extra_tweaks: "Storage performance tweaks",
+    brightness_cap_pct: "Maximum brightness while gaming",
+    charge_current_ma: "Maximum charging current",
+    charge_limit_pct: "Charging pause point",
+    extra_packages: "Other apps to treat as games",
+    disabled_packages: "Games to ignore",
+    game_mode_bgmi: "BGMI mode",
+    game_mode_pubgm: "Other PUBG Mobile versions mode",
+    game_mode_newstate: "PUBG: New State mode"
+  };
+  var MODE_NAMES = { A: "Stock+", B: "Relaxed Gaming", C: "Extreme" };
+  var GAME_NAMES = { bgmi: "BGMI", pubgm: "PUBG Mobile", newstate: "PUBG: New State" };
+
+  function configLabel(key) {
+    return CONFIG_LABELS[key] || "Setting";
+  }
+
+  function modeName(mode) {
+    return MODE_NAMES[mode] || mode || "-";
+  }
+
+  function gameName(profile) {
+    return GAME_NAMES[profile] || profile || "default";
+  }
+
   function shellQuote(s) {
     return "'" + String(s).replace(/'/g, "'\\''") + "'";
   }
@@ -181,27 +218,27 @@
     if (!enabled) {
       pill.className = "pill pill-off"; pill.textContent = "Disabled";
       heroState.className = "hero-state"; heroState.textContent = "HyperWing is off";
-      heroSub.textContent = "No profiles will be applied while the master switch is off.";
+      heroSub.textContent = "Nothing will be changed while the main switch is off.";
     } else if (active === "game") {
-      pill.className = "pill pill-game"; pill.textContent = "Game mode";
+      pill.className = "pill pill-game"; pill.textContent = "Gaming mode";
       heroState.className = "hero-state game";
-      heroState.textContent = "Gaming mode " + (state.active_mode || mode) + (manual ? " (manual)" : "");
-      heroSub.textContent = (state.active_pkg || "-") + " · profile " + (state.active_profile || "default");
+      heroState.textContent = "Gaming mode: " + modeName(state.active_mode || mode) + (manual ? " (manual)" : "");
+      heroSub.textContent = (state.active_pkg || "-") + " · Game profile: " + gameName(state.active_profile);
     } else {
       pill.className = "pill pill-ready"; pill.textContent = "Normal";
       heroState.className = "hero-state"; heroState.textContent = "Normal mode";
-      heroSub.textContent = "Stock values restored. Waiting for a supported PUBG variant in the foreground.";
+      heroSub.textContent = "Normal settings are restored. Waiting for a supported PUBG game to open.";
     }
 
     $("stDaemon").textContent = daemonRunning ? "Running" : "Stopped";
     $("stFg").textContent = state.current_fg && state.current_fg !== "-" ? state.current_fg : "Unknown";
     $("stProfile").textContent = active === "game"
-      ? (state.active_mode || "-") + " / " + (state.active_profile || "default")
+      ? modeName(state.active_mode) + " / " + gameName(state.active_profile)
       : "Normal";
     $("stDevice").textContent = (state.model || "?") + " / " + (state.device || "?");
 
     $("manualBanner").classList.toggle("hidden", !(manual && active === "game"));
-    $("applyNowBtn").textContent = active === "game" ? "Reapply gaming now" : "Apply gaming now";
+    $("applyNowBtn").textContent = active === "game" ? "Reapply gaming mode" : "Start gaming mode now";
     $("applyNowBtn").disabled = !enabled;
 
     // Mode cards
@@ -217,12 +254,14 @@
 
     // Helper status lines
     var gpuBackend = state.gpu_backend || "none";
-    $("gpuBackend").textContent = "GPU backend: " + gpuBackend + (gpuBackend === "none" ? " (helper inactive on this setup)" : "");
+    $("gpuBackend").textContent = gpuBackend === "none"
+      ? "GPU control: Not available on this phone"
+      : "GPU control: Ready (" + gpuBackend + ")";
     $("blStatus").textContent = state.backlight_available === "1"
-      ? "Backlight node available" : "Backlight node not found - helper inactive";
+      ? "Screen brightness control: Ready" : "Screen brightness control: Not available on this phone";
     $("chargeStatus").textContent = state.charge_current_available === "1"
-      ? "Current-limit node available"
-      : (state.charge_pause_available === "1" ? "Charge pause node available" : "No supported charger node - helper inactive");
+      ? "Charging control: Current limit ready"
+      : (state.charge_pause_available === "1" ? "Charging control: Pause option ready" : "Charging control: Not available on this phone");
 
     // Package chips
     var pkgs = (state.game_packages || "").trim().split(/\s+/).filter(Boolean);
@@ -232,14 +271,14 @@
     if (!pkgs.length) {
       var empty = document.createElement("span");
       empty.className = "chips-empty";
-      empty.textContent = "No game packages configured.";
+      empty.textContent = "No games found yet. Tap Refresh game detection.";
       chips.appendChild(empty);
     } else {
       pkgs.forEach(function (p) {
         var chip = document.createElement("span");
         chip.className = "chip" + (installed.indexOf(p) >= 0 ? " installed" : "");
         chip.textContent = p;
-        chip.title = installed.indexOf(p) >= 0 ? "Installed on device" : "Known variant (not installed or not detected)";
+        chip.title = installed.indexOf(p) >= 0 ? "Installed on this phone" : "Supported game (not installed or not detected)";
         chips.appendChild(chip);
       });
     }
@@ -283,11 +322,11 @@
     if (!hasBridge()) return Promise.resolve(false);
     return hw("config set " + shellQuote(key) + " " + shellQuote(String(value)))
       .then(function () {
-        if (!quiet) toast(key + " = " + value, "ok");
+        if (!quiet) toast(configLabel(key) + " saved", "ok");
         return refreshState().then(function () { return true; });
       })
       .catch(function (e) {
-        toast("Failed: " + e.message, "error");
+        toast("Could not save " + configLabel(key).toLowerCase() + ": " + e.message, "error");
         return refreshState().then(function () { return false; });
       });
   }
@@ -307,12 +346,12 @@
     modalMode = "C";
     pendingOverrideId = overrideId || null;
     if (pendingOverrideId) {
-      var name = pendingOverrideId.replace("game_mode_", "").toUpperCase();
-      $("modalTitle").textContent = "Enable Extreme for " + name + "?";
-      $("modalBody").textContent = "This profile will automatically use Extreme mode whenever it is in front. Extreme relaxes thermal policy beyond the relaxed gaming profile. The Redmi K50i can heat up quickly, throttle, drain battery faster, degrade the battery over time, or shut down unexpectedly. Use only with active cooling and at your own risk.";
+      var name = gameName(pendingOverrideId.replace("game_mode_", ""));
+      $("modalTitle").textContent = "Use Extreme mode for " + name + "?";
+      $("modalBody").textContent = "When this game is open, HyperWing will automatically use Extreme mode. Extreme relaxes your phone's heat protection for maximum performance. The Redmi K50i can get very hot, drain the battery faster, stutter when hot or shut down unexpectedly. Use a cooler and continue only if you accept this risk.";
     } else {
       $("modalTitle").textContent = "Enable Extreme mode?";
-      $("modalBody").textContent = "Extreme mode relaxes thermal policy beyond the relaxed gaming profile. The Redmi K50i can heat up quickly, throttle, drain battery faster, degrade the battery over time, or shut down unexpectedly. Use only with active cooling and at your own risk.";
+      $("modalBody").textContent = "Extreme mode relaxes your phone's heat protection for maximum performance. The Redmi K50i can get very hot, drain the battery faster, stutter when hot or shut down unexpectedly. Use a cooler and continue only if you accept this risk.";
     }
     $("modalConfirm").checked = false;
     $("modalOk").disabled = true;
@@ -342,7 +381,7 @@
       return;
     }
     setConfig("thermal_mode", m).then(function (ok) {
-      if (ok) toast("Thermal mode set to " + m, "ok");
+      if (ok) toast("Performance mode set to " + modeName(m), "ok");
     });
   }
 
@@ -353,27 +392,28 @@
     closeModal();
     setBusy(true);
     if (overrideId) {
+      var overrideGame = gameName(overrideId.replace("game_mode_", ""));
       setConfig(overrideId, "C", true).then(function (ok) {
         setBusy(false);
         var el = $(overrideId);
         if (!ok && el) el.value = state[overrideId] || "default";
-        if (ok) toast("Extreme enabled for " + overrideId.replace("game_mode_", "").toUpperCase() + ". Use active cooling.", "ok");
+        if (ok) toast("Extreme mode enabled for " + overrideGame + ". Use a cooler.", "ok");
       });
       return;
     }
     setConfig("thermal_mode", "C", true).then(function (ok) {
       setBusy(false);
-      if (ok) toast("Extreme mode enabled. Use active cooling.", "ok");
+      if (ok) toast("Extreme mode enabled. Use a cooler.", "ok");
     });
   }
 
   function applyNow() {
     if (!hasBridge()) return;
     setBusy(true);
-    hw("apply game --manual").then(function (out) {
-      toast((out || "Gaming profile applied.").trim(), "ok");
+    hw("apply game --manual").then(function () {
+      toast("Gaming mode started for this session.", "ok");
     }).catch(function (e) {
-      toast(e.message || "Apply failed", "error");
+      toast(e.message || "Could not start gaming mode", "error");
     }).then(function () {
       setBusy(false);
       return refreshState();
@@ -384,9 +424,9 @@
     if (!hasBridge()) return;
     setBusy(true);
     hw("apply normal").then(function () {
-      toast("Normal mode restored", "ok");
+      toast("Normal settings restored.", "ok");
     }).catch(function (e) {
-      toast(e.message || "Restore failed", "error");
+      toast(e.message || "Could not restore normal settings", "error");
     }).then(function () {
       setBusy(false);
       return refreshState();
@@ -397,11 +437,11 @@
     if (!hasBridge()) return;
     setBusy(true);
     hw("scan").then(function (out) {
-      toast("Device and packages rescanned", "ok");
+      toast("Device scan complete.", "ok");
       $("logBox").textContent = out || "";
       lastLog = out || "";
     }).catch(function (e) {
-      toast("Rescan failed: " + e.message, "error");
+      toast("Device scan failed: " + e.message, "error");
     }).then(function () {
       setBusy(false);
       return refreshState();
@@ -412,22 +452,22 @@
     var val = $(id).value.trim();
     editDirty[id] = false;
     setConfig(id, val, true).then(function (ok) {
-      if (ok) toast(id.replace("_", " ") + " saved", "ok");
+      if (ok) toast(configLabel(id) + " saved", "ok");
     });
   }
 
   function initEvents() {
     $("refreshBtn").addEventListener("click", function () {
-      refreshState().then(refreshLog).then(function () { toast("State refreshed"); });
+      refreshState().then(refreshLog).then(function () { toast("Status refreshed"); });
     });
     $("rescanBtn").addEventListener("click", rescan);
     $("applyNowBtn").addEventListener("click", applyNow);
     $("restoreBtn").addEventListener("click", restoreNormal);
     $("manualRestoreBtn").addEventListener("click", restoreNormal);
-    $("logRefreshBtn").addEventListener("click", function () { refreshLog().then(function () { toast("Log refreshed"); }); });
+    $("logRefreshBtn").addEventListener("click", function () { refreshLog().then(function () { toast("Activity log refreshed"); }); });
     $("notifyTestBtn").addEventListener("click", function () {
-      hw("notify test").then(function (out) { toast((out || "Notification tested").trim(), "ok"); })
-        .catch(function (e) { toast("Notification failed: " + e.message, "error"); });
+      hw("notify test").then(function () { toast("Test notification sent", "ok"); })
+        .catch(function (e) { toast("Could not send notification: " + e.message, "error"); });
     });
 
     bindToggle("enabled", "enabled");
@@ -450,7 +490,7 @@
     $("charge_current_ma").addEventListener("change", function () {
       var v = parseInt($("charge_current_ma").value, 10);
       if (!isFinite(v) || v < 100 || v > 10000) {
-        toast("Current cap must be 100-10000 mA", "error");
+        toast("Maximum charging current must be between 100 and 10000 mA", "error");
         $("charge_current_ma").value = state.charge_current_ma || "1500";
         return;
       }
@@ -459,7 +499,7 @@
     $("charge_limit_pct").addEventListener("change", function () {
       var v = parseInt($("charge_limit_pct").value, 10);
       if (!isFinite(v) || v < 50 || v > 100) {
-        toast("Pause threshold must be 50-100%", "error");
+        toast("Pause charging level must be between 50 and 100%", "error");
         $("charge_limit_pct").value = state.charge_limit_pct || "80";
         return;
       }
@@ -521,10 +561,10 @@
       showBridgeWarning(true);
       disableControls(true);
       $("statusPill").className = "pill pill-warn";
-      $("statusPill").textContent = "No bridge";
-      $("heroState").textContent = "WebUI bridge unavailable";
-      $("heroSub").textContent = "Open from KernelSU, APatch or MMRL WebUI host.";
-      $("logBox").textContent = "The WebUI needs the root manager's JavaScript bridge to run the HyperWing CLI.";
+      $("statusPill").textContent = "Not connected";
+      $("heroState").textContent = "Control panel could not connect";
+      $("heroSub").textContent = "Open this page from BakaSU, KernelSU, APatch or an MMRL WebUI host.";
+      $("logBox").textContent = "This control panel needs your root manager's WebUI connection to control HyperWing.";
       return;
     }
     setBusy(true);
@@ -533,7 +573,7 @@
       return refreshLog();
     }).catch(function (e) {
       setBusy(false);
-      toast("Failed to read state: " + e.message, "error");
+      toast("Could not read HyperWing state: " + e.message, "error");
     });
     startPolling();
   }

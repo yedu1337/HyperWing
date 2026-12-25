@@ -10,7 +10,7 @@ MODDIR=$(CDPATH= cd -- "$SELF_DIR/.." 2>/dev/null && pwd)
 SELF="$SELF_DIR/$(basename -- "$0")"
 CFG_DIR="$MODDIR/config"
 ROOT=${HYPERWING_ROOT:-}
-VERSION="v0.2.0"
+VERSION="v0.2.1"
 
 if [ -n "${HYPERWING_STATE:-}" ]; then
   STATE=$HYPERWING_STATE
