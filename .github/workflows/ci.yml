@@ -1,0 +1,27 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Shell syntax checks
+        run: |
+          sh -n bin/hyperwing
+          sh -n customize.sh post-fs-data.sh service.sh uninstall.sh action.sh tests/sim_test.sh
+
+      - name: WebUI syntax check
+        run: node --check webroot/app.js
+
+      - name: Offline simulation tests
+        run: sh tests/sim_test.sh

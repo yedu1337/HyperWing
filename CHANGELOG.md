@@ -1,0 +1,29 @@
+# Changelog
+
+## v0.2.0
+
+### Added
+
+- Optional strict profile hold (`strict_hold=auto|1|0`) that re-asserts CPU bounds, GPU lock, and schedutil tuning without disturbing the stock snapshot. `auto` holds Mode C only.
+- Per-game thermal-mode overrides (`game_mode_bgmi`, `game_mode_pubgm`, `game_mode_newstate`) with automatic switching in the watcher and confirmation for Extreme mode in the WebUI.
+- Screen-off restore (`screen_off_restore=1`) that returns stock values when the screen turns off during a game and re-applies gaming mode when the screen returns.
+- Automatic re-apply when configuration changes while a game is active.
+- In-app module update support through `updateJson` and GitHub Releases.
+- HYPER AI comparison notes and release automation.
+
+### Changed
+
+- Refreshed module and WebUI copy for a cleaner standalone presentation.
+- Mode descriptions now explain how each profile behaves with the device thermal service.
+- Diagnostics now include screen state.
+- Expanded offline simulation tests to cover overrides, strict hold, and screen-off behavior.
+
+### Fixed
+
+- Case-insensitive per-game override normalization.
+- Avoided duplicate GPU logging during strict hold ticks.
+- Normalized discovered package lists reliably.
+
+## v0.1.0-dev
+
+- Initial xaga/MT6895 shell engine, WebUI, modes A/B/C, snapshot/restore, helpers, and PUBG variant watcher.

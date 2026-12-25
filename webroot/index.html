@@ -1,0 +1,307 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self'; img-src 'self' data:; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <meta name="color-scheme" content="dark">
+  <title>HyperWing</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div class="app">
+    <header class="topbar">
+      <div class="brand">
+        <div class="logo" aria-hidden="true">
+          <svg viewBox="0 0 48 48" width="42" height="42" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <path d="M6 28c7-1 11-5 14-12 2 4 2 8 1 12 5-2 8-6 10-12 2 3 3 7 2 11 3-1 6-4 9-9 0 10-5 19-15 21-8 2-17-2-21-11Z" fill="url(#hwg)"/>
+            <path d="M13 35c5 1 11 0 16-4" stroke="#06131d" stroke-width="2.2" stroke-linecap="round" opacity=".55"/>
+            <defs>
+              <linearGradient id="hwg" x1="8" y1="10" x2="42" y2="39" gradientUnits="userSpaceOnUse">
+                <stop stop-color="#57f2ff"/>
+                <stop offset=".55" stop-color="#39b8ff"/>
+                <stop offset="1" stop-color="#a476ff"/>
+              </linearGradient>
+            </defs>
+          </svg>
+        </div>
+        <div>
+          <h1>Hyper<span>Wing</span></h1>
+          <p class="subtitle">Adaptive gaming engine · Redmi K50i · MT6895</p>
+        </div>
+      </div>
+      <div class="top-actions">
+        <span id="statusPill" class="pill pill-idle">Loading</span>
+        <button id="refreshBtn" class="icon-btn" type="button" aria-label="Refresh state">Refresh</button>
+      </div>
+    </header>
+
+    <div id="bridgeWarning" class="banner banner-warn hidden">
+      <strong>WebUI bridge unavailable.</strong>
+      <span>Open this page from a KernelSU / APatch / MMRL WebUI host, or use the terminal CLI:
+        <code>su -c 'sh /data/adb/modules/hyperwing/bin/hyperwing status'</code></span>
+    </div>
+
+    <div id="manualBanner" class="banner banner-info hidden">
+      <span>Manual override is active. Automatic game detection is paused until you restore normal mode or allow auto to resume.</span>
+      <button id="manualRestoreBtn" class="btn btn-small" type="button">Restore normal</button>
+    </div>
+
+    <main>
+      <section class="card hero-card">
+        <div class="hero-head">
+          <div>
+            <div class="eyebrow">Master control</div>
+            <div class="hero-state" id="heroState">Loading…</div>
+            <div class="hero-sub" id="heroSub">Waiting for module state</div>
+          </div>
+          <label class="switch switch-lg" aria-label="Enable HyperWing">
+            <input id="enabled" type="checkbox">
+            <span class="slider"></span>
+          </label>
+        </div>
+        <div class="stat-grid">
+          <div class="stat"><span>Watcher</span><strong id="stDaemon">-</strong></div>
+          <div class="stat"><span>Foreground</span><strong id="stFg">-</strong></div>
+          <div class="stat"><span>Active profile</span><strong id="stProfile">-</strong></div>
+          <div class="stat"><span>Device</span><strong id="stDevice">-</strong></div>
+        </div>
+        <div class="btn-row">
+          <button id="applyNowBtn" class="btn btn-primary" type="button">Apply gaming now</button>
+          <button id="restoreBtn" class="btn" type="button">Restore normal</button>
+          <button id="rescanBtn" class="btn btn-ghost" type="button">Rescan device</button>
+        </div>
+      </section>
+
+      <section class="section">
+        <div class="section-head">
+          <h2>Thermal mode</h2>
+          <p>Set it once. HyperWing applies your chosen mode automatically while a supported PUBG game is in front and restores stock when you leave.</p>
+        </div>
+        <div class="mode-grid" role="radiogroup" aria-label="Thermal mode">
+          <button type="button" class="mode-card" data-mode="A" role="radio" aria-checked="false">
+            <span class="mode-top"><span class="mode-badge">A</span><strong>Stock+</strong></span>
+            <span class="mode-desc">Stock thermal policy with responsive scheduler tuning. Leaves thermal limits, CPU bounds and GPU policy untouched.</span>
+            <span class="mode-meta">sconfig kept · CPU stock limits · GPU stock</span>
+          </button>
+          <button type="button" class="mode-card" data-mode="B" role="radio" aria-checked="false">
+            <span class="mode-top"><span class="mode-badge">B</span><strong>Relaxed Gaming</strong></span>
+            <span class="mode-desc">Balanced gaming profile with a raised CPU floor and GPU target. The device thermal service still manages heat for comfortable long sessions.</span>
+            <span class="mode-meta">sconfig 9 · CPU floor 35% · GPU target 85% (90% BGMI)</span>
+          </button>
+          <button type="button" class="mode-card mode-danger" data-mode="C" role="radio" aria-checked="false">
+            <span class="mode-top"><span class="mode-badge">C</span><strong>Extreme (Unbound)</strong><span class="warn-tag">WARNING</span></span>
+            <span class="mode-desc">Maximum sustained performance with full CPU and GPU headroom. High heat, battery wear, throttling or sudden shutdown are possible. Use active cooling.</span>
+            <span class="mode-meta">sconfig 10 · CPU floor 55% · GPU 100%</span>
+          </button>
+        </div>
+        <div id="modeNote" class="note"></div>
+      </section>
+
+      <section class="section">
+        <div class="section-head">
+          <h2>Game detection</h2>
+          <p>All PUBG Mobile variants are detected dynamically; normal mode is restored automatically when the game leaves the foreground.</p>
+        </div>
+        <div class="card list-card">
+          <div class="row">
+            <div>
+              <strong>Auto game detection</strong>
+              <small>Watch foreground activity and switch gaming/normal profiles automatically.</small>
+            </div>
+            <label class="switch"><input id="auto_detect" type="checkbox"><span class="slider"></span></label>
+          </div>
+          <div class="row">
+            <div>
+              <strong>Discover new variants</strong>
+              <small>Scan installed packages matching pubg/bgmi/battlegrounds and catch unknown PUBG packages by name.</small>
+            </div>
+            <label class="switch"><input id="auto_discover" type="checkbox"><span class="slider"></span></label>
+          </div>
+          <div class="row">
+            <div>
+              <strong>HyperWing notifications</strong>
+              <small>Clean HyperWing notice when gaming or normal mode changes.</small>
+            </div>
+            <label class="switch"><input id="notify" type="checkbox"><span class="slider"></span></label>
+          </div>
+          <div class="field-block">
+            <label for="extra_packages">Extra game packages (space separated)</label>
+            <input id="extra_packages" class="text-input" type="text" placeholder="e.g. com.example.game" autocomplete="off" spellcheck="false">
+            <small>Optional extra packages to manage with the same dynamic gaming/normal switching.</small>
+          </div>
+          <div class="field-block">
+            <label for="disabled_packages">Disabled packages (space separated)</label>
+            <input id="disabled_packages" class="text-input" type="text" placeholder="e.g. com.pubg.newstate" autocomplete="off" spellcheck="false">
+            <small>Packages here are ignored even if they match discovery patterns.</small>
+          </div>
+          <div class="field-block">
+            <label>Per-game thermal mode</label>
+            <small>Set once. Each profile automatically uses its own mode whenever it comes to the front, or follows your selected mode above.</small>
+            <div class="override-grid">
+              <label for="game_mode_bgmi">BGMI
+                <select id="game_mode_bgmi" class="text-input">
+                  <option value="default">Use selected mode</option>
+                  <option value="A">Mode A · Stock+</option>
+                  <option value="B">Mode B · Relaxed</option>
+                  <option value="C">Mode C · Extreme</option>
+                </select>
+              </label>
+              <label for="game_mode_pubgm">PUBG Mobile variants
+                <select id="game_mode_pubgm" class="text-input">
+                  <option value="default">Use selected mode</option>
+                  <option value="A">Mode A · Stock+</option>
+                  <option value="B">Mode B · Relaxed</option>
+                  <option value="C">Mode C · Extreme</option>
+                </select>
+              </label>
+              <label for="game_mode_newstate">PUBG New State
+                <select id="game_mode_newstate" class="text-input">
+                  <option value="default">Use selected mode</option>
+                  <option value="A">Mode A · Stock+</option>
+                  <option value="B">Mode B · Relaxed</option>
+                  <option value="C">Mode C · Extreme</option>
+                </select>
+              </label>
+            </div>
+          </div>
+          <div class="chips" id="packageChips" aria-live="polite"></div>
+        </div>
+      </section>
+
+      <section class="section">
+        <div class="section-head">
+          <h2>Automation</h2>
+          <p>Set once, then HyperWing handles the rest in the background without touching your normal daily use.</p>
+        </div>
+        <div class="card list-card">
+          <div class="row">
+            <div>
+              <strong>Restore when screen turns off</strong>
+              <small>Locks the screen during a game? Stock values return automatically, then gaming mode resumes when you turn the screen back on.</small>
+            </div>
+            <label class="switch"><input id="screen_off_restore" type="checkbox"><span class="slider"></span></label>
+          </div>
+          <div class="row">
+            <div>
+              <strong>Strict profile hold</strong>
+              <small>Keeps CPU bounds, GPU lock and scheduler tuning pinned while gaming so thermal drift cannot lower them.</small>
+              <span class="mini-status">Auto enables hold for Mode C only · Always applies to every mode</span>
+            </div>
+            <select id="strict_hold" class="text-input compact-select" aria-label="Strict profile hold">
+              <option value="auto">Auto (C only)</option>
+              <option value="1">Always on</option>
+              <option value="0">Off</option>
+            </select>
+          </div>
+        </div>
+      </section>
+
+      <section class="section">
+        <div class="section-head">
+          <h2>Helpers</h2>
+          <p>Optional in-game helpers. Every touched node is snapshotted and written back on exit.</p>
+        </div>
+        <div class="card list-card">
+          <div class="row">
+            <div>
+              <strong>GPU frequency helper</strong>
+              <small>Locks the nearest GPU OPP in modes B/C when a supported MTK gpufreqv2 or GPU devfreq node exists.</small>
+              <span class="mini-status" id="gpuBackend">GPU backend: -</span>
+            </div>
+            <label class="switch"><input id="helper_gpu" type="checkbox"><span class="slider"></span></label>
+          </div>
+          <div class="row">
+            <div>
+              <strong>Brightness cap</strong>
+              <small>Dim the screen to the chosen cap during gaming to reduce heat.</small>
+              <span class="mini-status" id="blStatus">Backlight: -</span>
+            </div>
+            <label class="switch"><input id="helper_brightness" type="checkbox"><span class="slider"></span></label>
+          </div>
+          <div class="subfields" id="brightnessFields">
+            <label for="brightness_cap_pct">Brightness cap: <span id="brightnessVal">70</span>%</label>
+            <input id="brightness_cap_pct" type="range" min="10" max="100" step="5" value="70">
+          </div>
+          <div class="row">
+            <div>
+              <strong>Charging helper</strong>
+              <small>Caps charge current when a current-limit node exists, or pauses charging at the threshold when only a pause node exists.</small>
+              <span class="mini-status" id="chargeStatus">Charger: -</span>
+            </div>
+            <label class="switch"><input id="helper_charge" type="checkbox"><span class="slider"></span></label>
+          </div>
+          <div class="subfields two-col" id="chargeFields">
+            <label for="charge_current_ma">Current cap (mA)
+              <input id="charge_current_ma" class="text-input" type="number" min="100" max="10000" step="100" inputmode="numeric">
+            </label>
+            <label for="charge_limit_pct">Pause threshold (%)
+              <input id="charge_limit_pct" class="text-input" type="number" min="50" max="100" step="5" inputmode="numeric">
+            </label>
+          </div>
+          <div class="row">
+            <div>
+              <strong>Schedutil response tuning</strong>
+              <small>Applies more responsive schedutil up/down rate limits on every CPU cluster.</small>
+            </div>
+            <label class="switch"><input id="schedutil_tune" type="checkbox"><span class="slider"></span></label>
+          </div>
+          <div class="row">
+            <div>
+              <strong>Extra I/O tweaks</strong>
+              <small>Conservative read-ahead and rq_affinity changes on internal block queues.</small>
+            </div>
+            <label class="switch"><input id="extra_tweaks" type="checkbox"><span class="slider"></span></label>
+          </div>
+        </div>
+      </section>
+
+      <section class="section">
+        <div class="section-head">
+          <h2>Diagnostics</h2>
+          <p>Read-only view of discovered interfaces and recent HyperWing activity.</p>
+        </div>
+        <div class="card diag-card">
+          <div class="kv-grid">
+            <div><span>Thermal node</span><code id="diagSconfig">-</code></div>
+            <div><span>sconfig</span><strong id="diagSconfigCur">-</strong></div>
+            <div><span>GPU lock</span><code id="diagGpuLock">-</code></div>
+            <div><span>Screen</span><strong id="diagScreen">-</strong></div>
+            <div><span>Battery</span><strong id="diagBattery">-</strong></div>
+            <div><span>Kernel</span><code id="diagKernel">-</code></div>
+            <div><span>State dir</span><code id="diagState">-</code></div>
+          </div>
+          <div class="btn-row">
+            <button id="logRefreshBtn" class="btn btn-ghost" type="button">Refresh log</button>
+            <button id="notifyTestBtn" class="btn btn-ghost" type="button">Test notification</button>
+          </div>
+          <pre id="logBox" class="log-box">Loading…</pre>
+        </div>
+      </section>
+    </main>
+
+    <footer>
+      HyperWing <span id="version">-</span> · Adaptive gaming for Redmi K50i · Set once. Play. Restore.
+    </footer>
+  </div>
+
+  <div id="modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+    <div class="modal-card">
+      <h3 id="modalTitle">Enable Extreme mode?</h3>
+      <p id="modalBody">Extreme mode relaxes thermal policy beyond the relaxed gaming profile. The Redmi K50i can heat up quickly, throttle, drain battery faster, degrade the battery over time, or shut down unexpectedly. Use only with active cooling and at your own risk.</p>
+      <label class="check-row">
+        <input type="checkbox" id="modalConfirm">
+        <span>I understand the thermal risk and want Extreme mode.</span>
+      </label>
+      <div class="btn-row">
+        <button id="modalCancel" class="btn" type="button">Cancel</button>
+        <button id="modalOk" class="btn btn-danger" type="button" disabled>Enable Extreme</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
+
+  <script src="app.js"></script>
+</body>
+</html>
