@@ -28,7 +28,7 @@ Target: Redmi K50i (`xaga` / `xagain`, model `22041216I`), MediaTek MT6895, last
 
 - Root inventory was run with ReSukiSU root shell (`uid=0`, SELinux enforcing). All sysfs/procfs nodes used by HyperWing were present and root-writable.
 - CPU policies: `policy0` (little, hardware max 2.0 GHz), `policy4` (big, hardware max 2.85 GHz), `policy7` (prime, hardware max 2.85 GHz). Default governor is `schedutil`.
-- `thermal_message/sconfig` is present and root-writable. Stock value is `-1`.
+- `thermal_message/sconfig` is present and root-writable. Stock boot value is `-1`, but writing `-1` back does **not** switch `mi_thermald` out of the last profile; writing `0` restores the vendor normal profile (`thermal-normal.conf`). HyperWing therefore normalizes negative/empty snapshots to `0` on restore.
   - Writing `9` or `10` keeps the full 2.0/2.85/2.85 GHz ceiling at idle.
   - Writing `2` makes the vendor thermal service clamp `scaling_max_freq` to 1.4/2.15/2.05 GHz within ~2 s. Mode C therefore uses `10` (nolimits-style) instead of `2`.
   - Under heavy BGMI load, mode B (`sconfig 9`) still lets the vendor thermal service lower CPU ceilings as temperature rises (observed ~1.2-1.5 GHz at ~72 C zone temperature). Mode C (`sconfig 10`) held the configured floors/ceilings (1.1/1.6 GHz min, 2.0/2.85 GHz max) and GPU OPP during the same test. This is the intended B-vs-C distinction.
@@ -37,7 +37,7 @@ Target: Redmi K50i (`xaga` / `xagain`, model `22041216I`), MediaTek MT6895, last
 - Charger nodes: `/sys/class/power_supply/mtk-master-charger/constant_charge_current_max` (microamp units; 500000 observed) and `/sys/class/power_supply/usb/input_suspend` (root-writable pause switch). Charge helper only lowers current when above the configured cap; pause fallback uses `usb/input_suspend=1`.
 - `cmd activity get-foreground-activity` is unsupported on this ROM; the `dumpsys activity activities` fallback correctly returned `com.android.launcher3` and `com.pubg.imobile`.
 - `com.pubg.imobile` (BGMI) is installed and auto-discovered along with the known PUBG package list.
-- Foreground watcher test: launching BGMI applied mode B (`sconfig 9`, CPU bounds, GPU OPP index 1, schedutil), and pressing Home restored the exact stock snapshot (`sconfig -1`, CPU bounds, schedutil, GPU disabled). Mode C applied `sconfig 10` and restored `-1`.
+- Foreground watcher test: launching BGMI applied mode B (`sconfig 9`, CPU bounds, GPU OPP index 1, schedutil), and pressing Home restored the stock snapshot (CPU bounds, schedutil, GPU disabled). The initial v0.1.x restore wrote `sconfig -1` back; later testing proved `-1` leaves `mi_thermald` on the last game profile, so v0.2.4 restores `0` instead. Mode C applied `sconfig 10` and restores `0`.
 - Snapshot restore verified exact for CPU min/max, schedutil limits, GPU OPP lock, and I/O tweaks. Helper brightness/charge correctly skipped writes when the current value was already below the cap.
 - After CoolWing removal, `/proc/mounts` had no `CWgsm` overlays and stock xaga thermal files/vendor modules were in use.
 
@@ -49,7 +49,7 @@ Validated the new engine from `/data/local/tmp/hyperwing-v020` with `HYPERWING_S
 - Manual Mode B apply set `sconfig=9`, CPU floors/ceilings and GPU OPP index 2 (85% target); `apply normal` restored exact stock values and removed the snapshot.
 - With selected mode B and `game_mode_bgmi=C`, launching BGMI automatically applied `active_mode=C`, `profile=bgmi`, `sconfig=10`, CPU floors 1.1/1.6/1.6 GHz with full 2.0/2.85/2.85 GHz ceilings, and GPU OPP index 0.
 - Drifting `sconfig` to `0`, freeing the GPU, and lowering CPU bounds while BGMI was in the foreground: `strict_hold=auto` re-asserted `sconfig=10`, GPU index 0, and Mode C CPU bounds without duplicating the snapshot entry.
-- Pressing Home restored normal mode (`sconfig=-1`, GPU free, snapshot removed) and stopped cleanly.
+- Pressing Home restored normal mode (GPU free, snapshot removed) and stopped cleanly. The saved boot value `sconfig=-1` is normalized to `0` on restore in v0.2.4.
 - Noted that the vendor thermal service may still clamp CPU bounds dynamically under heat; strict hold corrects target drift on the next watcher tick.
 
 ## HYPER AI analysis

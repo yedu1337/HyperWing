@@ -17,7 +17,7 @@ mkdir -p "$R/sys/class/thermal/thermal_message" \
   "$R/sys/block/sda/queue" \
   "$S" "$F"
 
-printf '0\n' > "$R/sys/class/thermal/thermal_message/sconfig"
+printf '%s\n' -1 > "$R/sys/class/thermal/thermal_message/sconfig"
 printf '1\n' > "$R/sys/class/thermal/thermal_message/boost"
 
 mkpol() {
@@ -97,6 +97,7 @@ hw packages | grep -qx "com.tencent.ig" || fail "package list missing installed 
 
 hw apply game --manual >/dev/null
 expect "$(cat "$R/sys/class/thermal/thermal_message/sconfig")" "9" "mode B sconfig"
+expect "$(awk -F '	' '$1 ~ /thermal_message\/sconfig$/ {print $2}' "$S/snapshot.tsv")" "-1" "snapshot keeps boot sconfig"
 expect "$(cat "$R/proc/gpufreqv2/fix_target_opp_index")" "2" "mode B gpu opp 90%"
 expect "$(cat "$R/sys/class/leds/lcd-backlight/brightness")" "2866" "brightness cap 70%"
 expect "$(cat "$R/sys/class/power_supply/battery/constant_charge_current_max")" "1500000" "charge current cap"
@@ -108,7 +109,7 @@ expect "$(cat "$R/sys/devices/system/cpu/cpufreq/policy0/scaling_max_freq")" "20
 expect "$(cat "$R/sys/devices/system/cpu/cpufreq/policy0/schedutil/down_rate_limit_us")" "20000" "schedutil down"
 
 hw apply normal >/dev/null
-expect "$(cat "$R/sys/class/thermal/thermal_message/sconfig")" "0" "restore sconfig"
+expect "$(cat "$R/sys/class/thermal/thermal_message/sconfig")" "0" "restore -1 sconfig as normal profile 0"
 expect "$(cat "$R/proc/gpufreqv2/fix_target_opp_index")" "-1" "restore gpu marker"
 expect "$(cat "$R/sys/class/leds/lcd-backlight/brightness")" "4000" "restore brightness"
 expect "$(cat "$R/sys/class/power_supply/battery/constant_charge_current_max")" "6000000" "restore charge"

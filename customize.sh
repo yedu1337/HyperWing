@@ -6,7 +6,7 @@ if ! command -v ui_print >/dev/null 2>&1; then
   ui_print() { printf '%s\n' "$1"; }
 fi
 
-ui_print "- HyperWing v0.2.3"
+ui_print "- HyperWing v0.2.4"
 ui_print "- Target: Redmi K50i (xaga / xagain, model 22041216I, MT6895)"
 ui_print "- Set once and forget: auto-detects games, tunes on launch, restores on exit."
 

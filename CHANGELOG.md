@@ -1,5 +1,16 @@
 # Changelog
 
+## v0.2.4
+
+### Fixed
+
+- Restore the vendor normal thermal profile (`sconfig=0`) after gaming instead of writing the boot default `-1`, which this ROM's thermal service ignores and which could leave the last game thermal profile active after exit or reboot.
+- Added an offline simulation test covering a boot-time `sconfig=-1` snapshot and normal-profile restore.
+
+### Changed
+
+- Clarified that Extreme mode still leaves battery, charging, brightness, and emergency safety limits active; it relaxes CPU/GPU limits but cannot disable hardware thermal protection.
+
 ## v0.2.3
 
 ### Changed

@@ -124,7 +124,7 @@ If a `sconfig` value is rejected, HyperWing tries the configured fallback values
 
 - Use **A — Stock+** when you want no extra heat risk and normal thermal protection.
 - Use **B — Relaxed Gaming** for daily BGMI/PUBG sessions. The phone's thermal service still manages heat under long load, which is intentional.
-- Use **C — Extreme** only with active cooling. It relaxes heat protection for maximum sustained performance and carries heat, battery wear, stuttering, and shutdown risk.
+- Use **C — Extreme** only with active cooling. It relaxes CPU/GPU heat protection for maximum sustained performance and carries heat, battery wear, stuttering, and shutdown risk. Vendor battery, charging, brightness, and emergency temperature limits remain active and cannot be disabled safely.
 - Use **Keep game boost steady → Automatic** with Mode C to stop heat control from lowering CPU/GPU targets. For Mode B, the default keeps normal heat management active.
 - Setting **Keep game boost steady → Always on** holds settings for every mode, but can fight the phone's heat protection. Use it carefully.
 
@@ -223,7 +223,7 @@ State lives in `/data/adb/hyperwing/` with mode `700`:
 - `active`, `active_pkg`, `active_mode`, `active_profile`, `manual` — runtime state
 - `current_fg`, `watcher.pid`, `hyperwing.log` — watcher and diagnostics
 
-A new `boot_id` clears stale runtime state and snapshots because sysfs resets on reboot. Restore writes `scaling_min_freq` first, then `scaling_max_freq`, then remaining nodes; a failed restore keeps the snapshot and sets `dirty` for retry.
+A new `boot_id` clears stale runtime state and snapshots because sysfs resets on reboot. Restore writes `scaling_min_freq` first, then `scaling_max_freq`, then remaining nodes; a failed restore keeps the snapshot and sets `dirty` for retry. On xaga the stock boot value of `thermal_message/sconfig` is `-1`, but writing `-1` does not switch the vendor thermal service out of the last game profile; restore therefore writes `0` (the vendor normal profile) when the saved value is negative.
 
 ## Building and releasing
 
@@ -231,7 +231,7 @@ Build a module ZIP locally:
 
 ```sh
 sh tests/sim_test.sh
-zip -r HyperWing-v0.2.3.zip \
+zip -r HyperWing-v0.2.4.zip \
   module.prop customize.sh post-fs-data.sh service.sh uninstall.sh action.sh \
   bin config webroot tools README.md CHANGELOG.md LICENSE docs
 ```
@@ -330,7 +330,7 @@ Expected when no game is open:
 - `Watcher: running`.
 - Selected mode is `B` by default.
 - Active profile is `normal`.
-- `sconfig` is `-1` on stock xaga.
+- `sconfig` is `-1` on stock xaga at boot.
 - GPU OPP lock shows disabled.
 
 #### 2. Manual apply and restore
@@ -357,7 +357,7 @@ su -c 'sh /data/adb/modules/hyperwing/bin/hyperwing status'
 Expected:
 
 - Active profile is `normal`.
-- Thermal `sconfig` is `-1`.
+- Thermal `sconfig` is `0` (normal profile restored).
 - GPU OPP lock is disabled.
 - `snapshot.tsv` is removed.
 
@@ -387,7 +387,7 @@ Expected:
 Expected:
 
 - Active profile is `normal`.
-- `sconfig` is `-1`.
+- `sconfig` is `0` (normal profile restored).
 - GPU OPP lock is disabled.
 - The active snapshot is removed.
 
@@ -430,7 +430,7 @@ Expected while the screen is off:
 
 - Active profile is `normal`.
 - Stock values are restored.
-- `sconfig` is `-1`.
+- `sconfig` is `0` (normal profile restored).
 
 4. Turn the screen on and unlock back into BGMI.
 5. Wait about 4 seconds.

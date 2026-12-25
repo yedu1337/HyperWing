@@ -10,7 +10,7 @@ MODDIR=$(CDPATH= cd -- "$SELF_DIR/.." 2>/dev/null && pwd)
 SELF="$SELF_DIR/$(basename -- "$0")"
 CFG_DIR="$MODDIR/config"
 ROOT=${HYPERWING_ROOT:-}
-VERSION="v0.2.3"
+VERSION="v0.2.4"
 
 if [ -n "${HYPERWING_STATE:-}" ]; then
   STATE=$HYPERWING_STATE
@@ -223,6 +223,13 @@ restore_one_node() {
     log "restore skip (node gone): $_p"
     return 0
   fi
+  # On xaga the vendor thermal service leaves the last game profile active
+  # when sconfig is written back as its boot default -1. Profile 0 restores
+  # the normal vendor thermal profile instead.
+  case "$_p" in
+    *thermal_message/sconfig)
+      case "$_v" in ''|-*) _v=0 ;; esac ;;
+  esac
   if printf '%s\n' "$_v" > "$_p" 2>/dev/null; then
     return 0
   fi
