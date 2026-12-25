@@ -13,6 +13,7 @@ Set it once. HyperWing watches for any PUBG Mobile variant, applies the right ga
 
 - [Requirements](#requirements)
 - [Installation](#installation)
+- [Quick start](#quick-start)
 - [Updating from BakaSU or another root manager](#updating-from-bakasu-or-another-root-manager)
 - [Features](#features)
 - [Modes](#modes)
@@ -48,6 +49,35 @@ HyperWing uses a shell engine and local WebUI with no `/system` mounts, no bundl
 
 Default settings work immediately: selected mode **B – Relaxed Gaming**, auto game detection on, strict hold `auto`, screen-off restore on, and per-game overrides set to `default`.
 
+## Quick start
+
+1. Open **BakaSU / KernelSU / ReSukiSU / APatch → Modules → HyperWing → WebUI**.
+2. Keep the main switch **ON**.
+3. Choose a **Performance mode**:
+   - **A — Stock+** for normal heat limits with faster CPU response.
+   - **B — Relaxed Gaming** for balanced gaming (recommended default).
+   - **C — Extreme** for maximum performance with reduced heat protection (use a cooler).
+4. Leave automatic behavior and helpers at their defaults for the first run.
+5. Open a supported PUBG game. Wait a few seconds — HyperWing applies the effective mode automatically.
+6. Leave the game or press Home. HyperWing restores the saved stock values automatically.
+
+### Main controls
+
+| Control | What it does |
+| --- | --- |
+| **Start gaming mode now** | Applies the selected gaming mode immediately. Manual mode pauses automatic switching until you tap Back to normal. |
+| **Back to normal** | Restores stock settings and resumes automatic game detection. |
+| **Refresh game detection** | Re-probes device nodes and rescans installed game packages. |
+| **Refresh** | Reloads the WebUI state and activity log. |
+
+### What happens during a game
+
+- When a supported game is in front and the screen is on, HyperWing waits one watcher tick (about 2 seconds), saves the current stock values once, and applies the effective mode and enabled helpers.
+- When you leave the game, it waits two watcher ticks (about 4 seconds) and writes the saved stock values back.
+- If the screen turns off during a game, stock values return quietly and gaming mode resumes when the screen turns on and the game is in front again.
+- Changing the selected mode, a per-game override, or a helper setting while a game is active re-applies the effective profile immediately.
+- Every touched node is restored when the game exits, manual mode is stopped, the watcher stops, the module is removed, or the device reboots.
+
 ## Updating from BakaSU or another root manager
 
 HyperWing includes `updateJson` in `module.prop`:
@@ -71,8 +101,11 @@ Published releases are built and attached automatically by [`.github/workflows/r
 - **Per-game mode choices** — each supported game profile can automatically use its own mode.
 - **Keep game boost steady** (`strict_hold`) — stops heat control from lowering the gaming settings while you play. Defaults to **Automatic** so only Extreme mode is kept steady; Relaxed Gaming stays under normal heat management.
 - **Screen-off restore** — restores stock when the screen turns off during a game and resumes gaming mode when it returns.
+- **Optional in-game helpers** — stable GPU speed, screen brightness cap, charging limit, faster CPU response, storage performance tweaks, and optional notifications.
 - **Snapshot and exact restore** — every touched node is recorded once per boot and restored on exit, watcher stop, module removal, or reboot.
-- **Local WebUI + CLI** — controls, live state, diagnostics, logs, and helper settings without cloud dependencies.
+- **Plain-language WebUI + CLI** — everyday controls use clear descriptions, while Technical details explains the heat-control file, heat policy value, GPU speed lock, screen state, battery, kernel, settings folder, and activity log.
+- **Diagnostics and logs** — device probing, node availability, current snapshot, battery state, and recent activity are readable from the WebUI or CLI.
+- **Direct GitHub updates** — `updateJson` lets BakaSU/KernelSU-compatible managers install new releases directly.
 - **Broad root-manager support** — shell-based module with no system mounts and no device-specific binaries.
 
 ## Modes
@@ -86,6 +119,14 @@ Modes live in [`config/profiles.conf`](config/profiles.conf); percentages are re
 | **C — Extreme** | `10` (fallback `13 9`) | floor 55%, max 100% | 100% | **Warning:** relaxes heat protection for maximum sustained performance. High heat, battery wear, stuttering, or shutdown risk. Use a cooler. Requires confirmation in the WebUI. |
 
 If a `sconfig` value is rejected, HyperWing tries the configured fallback values in order and logs the result.
+
+### Choosing a mode
+
+- Use **A — Stock+** when you want no extra heat risk and normal thermal protection.
+- Use **B — Relaxed Gaming** for daily BGMI/PUBG sessions. The phone's thermal service still manages heat under long load, which is intentional.
+- Use **C — Extreme** only with active cooling. It relaxes heat protection for maximum sustained performance and carries heat, battery wear, stuttering, and shutdown risk.
+- Use **Keep game boost steady → Automatic** with Mode C to stop heat control from lowering CPU/GPU targets. For Mode B, the default keeps normal heat management active.
+- Setting **Keep game boost steady → Always on** holds settings for every mode, but can fight the phone's heat protection. Use it carefully.
 
 ## Automation
 
@@ -149,6 +190,7 @@ sh /data/adb/modules/hyperwing/bin/hyperwing ui-state
 sh /data/adb/modules/hyperwing/bin/hyperwing scan
 sh /data/adb/modules/hyperwing/bin/hyperwing config list
 sh /data/adb/modules/hyperwing/bin/hyperwing config get thermal_mode
+sh /data/adb/modules/hyperwing/bin/hyperwing mode B
 sh /data/adb/modules/hyperwing/bin/hyperwing config set thermal_mode B
 sh /data/adb/modules/hyperwing/bin/hyperwing config set strict_hold auto
 sh /data/adb/modules/hyperwing/bin/hyperwing config set game_mode_bgmi C
@@ -160,6 +202,8 @@ sh /data/adb/modules/hyperwing/bin/hyperwing daemon stop
 sh /data/adb/modules/hyperwing/bin/hyperwing foreground
 sh /data/adb/modules/hyperwing/bin/hyperwing doctor
 sh /data/adb/modules/hyperwing/bin/hyperwing log 80
+sh /data/adb/modules/hyperwing/bin/hyperwing notify test
+sh /data/adb/modules/hyperwing/bin/hyperwing config reset
 ```
 
 ## Configuration keys
@@ -199,8 +243,8 @@ Release workflow:
 3. Tag and push:
 
    ```sh
-   git tag v0.2.1
-   git push origin v0.2.1
+   git tag v0.3.0
+   git push origin v0.3.0
    ```
 
 4. The [Release workflow](.github/workflows/release.yml) runs syntax checks and simulation tests, builds `HyperWing-<tag>.zip`, creates the GitHub Release, attaches the ZIP, and updates `update.json` on `main`.
@@ -232,13 +276,22 @@ Release workflow:
 
 ## Testing
 
-Offline simulation with a fake sysfs tree — no device access:
+### Offline automated tests (no device changes)
+
+The simulation suite creates a fake sysfs tree and tests mode changes, restore, GPU lock, screen-off behavior, per-game overrides, and strict hold without touching a real device:
 
 ```sh
 sh tests/sim_test.sh
 ```
 
-Syntax checks:
+Expected result:
+
+```text
+scan ok
+ALL SIM TESTS PASSED
+```
+
+Syntax and WebUI checks:
 
 ```sh
 sh -n bin/hyperwing
@@ -252,6 +305,201 @@ Read-only device inventory (run as root for complete coverage):
 sh tools/inventory.sh
 su -c 'sh tools/inventory.sh' > xaga-inventory.txt
 ```
+
+### On-device checks
+
+The commands below run on the phone as root. Through ADB, wrap them as:
+
+```sh
+adb shell "su -c 'sh /data/adb/modules/hyperwing/bin/hyperwing status'"
+```
+
+#### 1. Basic health check
+
+```sh
+su -c 'sh /data/adb/modules/hyperwing/bin/hyperwing version'
+su -c 'sh /data/adb/modules/hyperwing/bin/hyperwing status'
+su -c 'sh /data/adb/modules/hyperwing/bin/hyperwing ui-state'
+su -c 'sh /data/adb/modules/hyperwing/bin/hyperwing doctor'
+su -c 'sh /data/adb/modules/hyperwing/bin/hyperwing log 40'
+```
+
+Expected when no game is open:
+
+- Version matches the installed release.
+- `Watcher: running`.
+- Selected mode is `B` by default.
+- Active profile is `normal`.
+- `sconfig` is `-1` on stock xaga.
+- GPU OPP lock shows disabled.
+
+#### 2. Manual apply and restore
+
+```sh
+su -c 'sh /data/adb/modules/hyperwing/bin/hyperwing apply game --manual'
+su -c 'sh /data/adb/modules/hyperwing/bin/hyperwing status'
+```
+
+Expected in Mode B:
+
+- Active profile is `game` with `manual=1`.
+- Thermal `sconfig` is `9`.
+- CPU minimum frequencies are raised.
+- GPU OPP lock is active.
+
+Restore:
+
+```sh
+su -c 'sh /data/adb/modules/hyperwing/bin/hyperwing apply normal'
+su -c 'sh /data/adb/modules/hyperwing/bin/hyperwing status'
+```
+
+Expected:
+
+- Active profile is `normal`.
+- Thermal `sconfig` is `-1`.
+- GPU OPP lock is disabled.
+- `snapshot.tsv` is removed.
+
+#### 3. Automatic BGMI detection and restore
+
+1. Ensure Mode B is selected.
+2. Launch BGMI.
+3. Wait about 4–6 seconds.
+
+```sh
+su -c 'sh /data/adb/modules/hyperwing/bin/hyperwing status'
+```
+
+Expected:
+
+- `Active profile: game`
+- `mode=B`
+- `pkg=com.pubg.imobile`
+- `profile=bgmi`
+- `manual=0`
+- Thermal `sconfig` is `9`.
+- GPU OPP lock is active for the BGMI target (index `1`, 90% target on xaga).
+
+4. Press Home or leave BGMI.
+5. Wait about 5–8 seconds and check status again.
+
+Expected:
+
+- Active profile is `normal`.
+- `sconfig` is `-1`.
+- GPU OPP lock is disabled.
+- The active snapshot is removed.
+
+#### 4. Per-game override
+
+In the WebUI, open **Automatic game switching → Mode for each game**, set **BGMI** to **C · Extreme**, and accept the heat warning. Or run:
+
+```sh
+su -c 'sh /data/adb/modules/hyperwing/bin/hyperwing config set game_mode_bgmi C'
+```
+
+Launch BGMI and wait a few seconds:
+
+```sh
+su -c 'sh /data/adb/modules/hyperwing/bin/hyperwing status'
+```
+
+Expected:
+
+- `mode=C`
+- `profile=bgmi`
+- Thermal `sconfig` is `10`.
+- CPU floors are set to 55% of hardware maximum.
+- GPU OPP lock is at the maximum level.
+- Leaving the game restores normal mode.
+
+Reset the override after testing:
+
+```sh
+su -c 'sh /data/adb/modules/hyperwing/bin/hyperwing config set game_mode_bgmi default'
+```
+
+#### 5. Screen-off restore and resume
+
+1. Launch BGMI and confirm gaming mode is active.
+2. Turn the screen off with the power button.
+3. Wait about 6 seconds and check status from ADB/root shell.
+
+Expected while the screen is off:
+
+- Active profile is `normal`.
+- Stock values are restored.
+- `sconfig` is `-1`.
+
+4. Turn the screen on and unlock back into BGMI.
+5. Wait about 4 seconds.
+
+Expected:
+
+- Gaming mode and the selected mode return automatically.
+- A fresh snapshot is created without duplicating entries.
+
+#### 6. Keep game boost steady (strict hold)
+
+Default `strict_hold=auto` only holds settings in Mode C.
+
+1. Set BGMI override to Mode C and launch BGMI with cooling ready.
+2. While BGMI is active, check:
+
+```sh
+su -c 'cat /sys/class/thermal/thermal_message/sconfig'
+su -c 'cat /proc/gpufreqv2/fix_target_opp_index'
+su -c 'sh /data/adb/modules/hyperwing/bin/hyperwing log 30'
+```
+
+Expected:
+
+- `sconfig` stays `10`.
+- GPU OPP lock stays active.
+- The log records `strict hold re-asserted` if heat control tries to lower CPU/GPU settings.
+
+Optional drift test while Mode C is active and BGMI is in front:
+
+```sh
+su -c 'echo 1600000 > /sys/devices/system/cpu/cpufreq/policy0/scaling_max_freq'
+sleep 4
+su -c 'cat /sys/devices/system/cpu/cpufreq/policy0/scaling_max_freq'
+```
+
+Expected: the value returns to the Mode C ceiling (`2000000` on xaga) and the log shows `strict hold re-asserted`. Only test this with cooling and in Mode C or with `strict_hold=1`. For Mode B with `strict_hold=auto`, CPU limits remain under normal thermal service control by design.
+
+#### 7. Helpers and notifications
+
+- **Stable GPU speed** (default on): launch a game and confirm `fix_target_opp_index` shows a fixed OPP index; exiting leaves it disabled again.
+- **Lower screen brightness**: enable the helper, set a cap such as 60%, set screen brightness higher than that, launch a game, and confirm brightness is capped while gaming and restored on exit.
+- **Limit charging while gaming**: enable the helper, launch a game, and confirm charging current is capped or charging pauses at the configured battery level, then restores on exit.
+- **Send test notification**: use the button in **Technical details** or run:
+
+```sh
+su -c 'sh /data/adb/modules/hyperwing/bin/hyperwing notify test'
+```
+
+The helper status line in the WebUI shows `Ready` when the phone supports it or `Not available on this phone` when the helper is skipped.
+
+#### 8. Reset to defaults
+
+```sh
+su -c 'sh /data/adb/modules/hyperwing/bin/hyperwing config reset'
+```
+
+This removes `user.conf` and restores default settings. If a game profile is active, it also returns to normal mode.
+
+### What to collect for a bug report
+
+```sh
+su -c 'sh /data/adb/modules/hyperwing/bin/hyperwing version'
+su -c 'sh /data/adb/modules/hyperwing/bin/hyperwing status'
+su -c 'sh /data/adb/modules/hyperwing/bin/hyperwing doctor'
+su -c 'sh /data/adb/modules/hyperwing/bin/hyperwing log 80'
+```
+
+Attach those outputs with your ROM/kernel version and steps to reproduce.
 
 ## Troubleshooting
 
