@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.2.2
+
+### Changed
+
+- Updated module author branding to `yedu1337 @ HyperWing`.
+
 ## v0.2.1
 
 ### Changed
