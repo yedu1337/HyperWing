@@ -52,6 +52,13 @@ Validated the new engine from `/data/local/tmp/hyperwing-v020` with `HYPERWING_S
 - Pressing Home restored normal mode (GPU free, snapshot removed) and stopped cleanly. The saved boot value `sconfig=-1` is normalized to `0` on restore in v0.2.4.
 - Noted that the vendor thermal service may still clamp CPU bounds dynamically under heat; strict hold corrects target drift on the next watcher tick.
 
+## Mode C live BGMI session findings (2026-12-25)
+
+- Mode C ran BGMI for about 25.7 minutes (`sconfig=10`, NOLIMITS) and restored normal at 21:23:48. The vendor thermal dump switched from `NOLIMITS` to `NORMAL` at 21:23:47, consistent with the game exit / HyperWing restore transition rather than an emergency shutdown. Android reported Thermal Status 0 and no thermal warning event was found in logcat.
+- The framework/vendor repeatedly reset CPU `scaling_min_freq` to hardware minimum (`450000` on policy0, `200000` on policy4) every few seconds. v0.2.4 strict hold corrected this about 170 times; v0.2.5 writes only the drifted node and throttles logging.
+- Thermal load during Mode C: virtual sensor 40.6 °C at apply → 49.88 °C at exit, battery 48.6 °C, `mtktsAP` 60.6 °C, battery level 3 %. NOLIMITS still enforces its vendor temperature thresholds (around 50/51 °C `temp_state`) and never disables battery/charging protection.
+- After gaming, charging the near-empty battery at ~42.6 °C triggered the kernel battery thermal step (`thermal_level 12 → 10`) and the brightness cooler (`brightness0-clone` state 70). This is stock battery/charging safety behavior and cannot safely be disabled.
+
 ## HYPER AI analysis
 
 See `docs/hyper-ai-comparison.md` for the archive analysis, compatibility findings on xaga, mechanisms adopted into HyperWing, and risky mechanisms deliberately left out.

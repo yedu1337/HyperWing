@@ -1,5 +1,13 @@
 # Changelog
 
+## v0.2.5
+
+### Changed
+
+- Strict hold now rewrites only CPU frequency limits that actually drifted and logs a throttled summary (first correction, then at most once per minute, plus a session summary) instead of writing both bounds every few seconds and filling the log with repeated lines.
+- CPU, schedutil, and GPU nodes are recorded in the stock snapshot at apply time even when their values already match the target, so a later strict-hold correction can never capture a drifted value as the stock value.
+- Documented the Mode C BGMI session findings: vendor and framework resets of CPU minimum frequencies, the normal return of the thermal profile when gaming ended, and the separate battery/charging thermal protection that remains active.
+
 ## v0.2.4
 
 ### Fixed

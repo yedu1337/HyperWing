@@ -10,7 +10,7 @@ MODDIR=$(CDPATH= cd -- "$SELF_DIR/.." 2>/dev/null && pwd)
 SELF="$SELF_DIR/$(basename -- "$0")"
 CFG_DIR="$MODDIR/config"
 ROOT=${HYPERWING_ROOT:-}
-VERSION="v0.2.4"
+VERSION="v0.2.5"
 
 if [ -n "${HYPERWING_STATE:-}" ]; then
   STATE=$HYPERWING_STATE
@@ -29,6 +29,9 @@ SNAP="$STATE/snapshot.tsv"
 LOCK="$STATE/lock"
 LOCKED=0
 WRITES=0
+HOLD_PENDING_WRITES=0
+HOLD_PENDING_EVENTS=0
+HOLD_LAST_LOG=0
 
 log() {
   ts=$(date '+%m-%d %H:%M:%S' 2>/dev/null)
@@ -634,7 +637,7 @@ pick_freq_le() {
 }
 
 apply_cpu_pct() {
-  local min_pct=$1 max_pct=$2
+  local min_pct=$1 max_pct=$2 quiet=${3:-0}
   is_uint "$min_pct" || min_pct=0
   is_uint "$max_pct" || max_pct=100
   [ "$max_pct" -gt 0 ] || return 0
@@ -661,18 +664,24 @@ apply_cpu_pct() {
     curmax=$(cat "$p/scaling_max_freq" 2>/dev/null | tr -d ' \r\n')
     is_uint "$curmin" || curmin=0
     is_uint "$curmax" || curmax=0
+    # Record untouched values for every controlled node at apply time, even
+    # when no write is needed, so a later strict-hold correction can never
+    # mistake drifted values for the stock snapshot.
+    [ -e "$p/scaling_min_freq" ] && snap_put "$p/scaling_min_freq" "$curmin"
+    [ -e "$p/scaling_max_freq" ] && snap_put "$p/scaling_max_freq" "$curmax"
     if [ "$tmax" = "$curmax" ] && [ "$tmin" = "$curmin" ]; then
       continue
     fi
-    # Keep min <= max at every intermediate step.
+    # Keep min <= max at every intermediate step, and only write nodes that
+    # actually drifted so a re-assert does not rewrite an unchanged ceiling.
     if [ "$curmin" -gt "$tmax" ]; then
-      write_node "$p/scaling_min_freq" "$tmin" >/dev/null 2>&1
-      write_node "$p/scaling_max_freq" "$tmax" >/dev/null 2>&1
+      [ "$curmin" = "$tmin" ] || write_node "$p/scaling_min_freq" "$tmin" >/dev/null 2>&1
+      [ "$curmax" = "$tmax" ] || write_node "$p/scaling_max_freq" "$tmax" >/dev/null 2>&1
     else
-      write_node "$p/scaling_max_freq" "$tmax" >/dev/null 2>&1
-      write_node "$p/scaling_min_freq" "$tmin" >/dev/null 2>&1
+      [ "$curmax" = "$tmax" ] || write_node "$p/scaling_max_freq" "$tmax" >/dev/null 2>&1
+      [ "$curmin" = "$tmin" ] || write_node "$p/scaling_min_freq" "$tmin" >/dev/null 2>&1
     fi
-    log "cpu $(basename "$p"): min $curmin->$tmin max $curmax->$tmax"
+    [ "$quiet" = 1 ] || log "cpu $(basename "$p"): min $curmin->$tmin max $curmax->$tmax"
   done
 }
 
@@ -688,11 +697,11 @@ apply_schedutil() {
     [ -d "$d" ] || continue
     if [ -f "$d/up_rate_limit_us" ]; then
       cur=$(read_node_first "$d/up_rate_limit_us" 2>/dev/null)
-      [ "$cur" = "$up" ] || write_node "$d/up_rate_limit_us" "$up" >/dev/null 2>&1
+      if [ "$cur" = "$up" ]; then snap_put "$d/up_rate_limit_us" "$cur"; else write_node "$d/up_rate_limit_us" "$up" >/dev/null 2>&1; fi
     fi
     if [ -f "$d/down_rate_limit_us" ]; then
       cur=$(read_node_first "$d/down_rate_limit_us" 2>/dev/null)
-      [ "$cur" = "$down" ] || write_node "$d/down_rate_limit_us" "$down" >/dev/null 2>&1
+      if [ "$cur" = "$down" ]; then snap_put "$d/down_rate_limit_us" "$cur"; else write_node "$d/down_rate_limit_us" "$down" >/dev/null 2>&1; fi
     fi
   done
 }
@@ -746,7 +755,7 @@ pick_gpu_opp_index() {
 }
 
 apply_gpu() {
-  local pct=$1 idx orig d curmin curmax avail target tmin
+  local pct=$1 quiet=${2:-0} idx orig d curmin curmax avail target tmin
   [ "$(cfg_get helper_gpu 1)" = 1 ] || return 0
   is_uint "$pct" || pct=0
   [ "$pct" -gt 0 ] || return 0
@@ -757,10 +766,11 @@ apply_gpu() {
       orig=$(parse_gpu_fix_original "$GPU_FIX_OPP")
       [ -n "$orig" ] || orig=-1
       if [ "$orig" = "$idx" ]; then
+        snap_put "$GPU_FIX_OPP" "$orig"
         return 0
       fi
       if write_node "$GPU_FIX_OPP" "$idx" "$orig"; then
-        log "gpu opp locked to index $idx (${pct}% target)"
+        [ "$quiet" = 1 ] || log "gpu opp locked to index $idx (${pct}% target)"
         return 0
       fi
     else
@@ -778,8 +788,11 @@ apply_gpu() {
     if [ -n "$avail" ]; then tmin=$(pick_freq_ge "$avail" "$target"); else tmin=$target; fi
     is_uint "$tmin" || continue
     [ "$tmin" -le "$curmax" ] || tmin=$curmax
+    [ -e "$d/min_freq" ] && snap_put "$d/min_freq" "$curmin"
     if [ "$tmin" -gt "$curmin" ]; then
-      write_node "$d/min_freq" "$tmin" >/dev/null 2>&1 && log "gpu devfreq $(basename "$d"): min $curmin->$tmin"
+      if write_node "$d/min_freq" "$tmin" >/dev/null 2>&1; then
+        [ "$quiet" = 1 ] || log "gpu devfreq $(basename "$d"): min $curmin->$tmin"
+      fi
     fi
   done
 }
@@ -902,6 +915,9 @@ apply_game_locked() {
   # Start from untouched values if a previous profile is still applied.
   if [ -f "$SNAP" ]; then restore_snapshot >/dev/null 2>&1; fi
   WRITES=0
+  HOLD_PENDING_WRITES=0
+  HOLD_PENDING_EVENTS=0
+  HOLD_LAST_LOG=0
 
   compute_profile_targets "$selected" "$pkg"
 
@@ -931,6 +947,12 @@ apply_game_locked() {
 restore_normal_locked() {
   local quiet=${1:-} had=0
   [ "$(cat "$STATE/active" 2>/dev/null)" = "game" ] && had=1
+  if [ "${HOLD_PENDING_WRITES:-0}" -gt 0 ] 2>/dev/null; then
+    _hm=$(cat "$STATE/active_mode" 2>/dev/null)
+    _hp=$(cat "$STATE/active_profile" 2>/dev/null)
+    log "strict hold summary mode=${_hm:-?} profile=${_hp:-?} writes=$HOLD_PENDING_WRITES events=$HOLD_PENDING_EVENTS"
+    HOLD_PENDING_WRITES=0; HOLD_PENDING_EVENTS=0; HOLD_LAST_LOG=0
+  fi
   restore_snapshot >/dev/null 2>&1 || true
   rm -f "$STATE/manual" "$STATE/active_pkg" "$STATE/active_mode" \
         "$STATE/active_profile" "$STATE/expected_sconfig"
@@ -953,12 +975,21 @@ reassert_hold_locked() {
   compute_profile_targets "$amode" "$apkg"
   before=$WRITES
   if [ "$TARGET_CPU_MODE" = pct ]; then
-    apply_cpu_pct "$TARGET_CPU_MIN" "$TARGET_CPU_MAX" >/dev/null 2>&1
+    apply_cpu_pct "$TARGET_CPU_MIN" "$TARGET_CPU_MAX" 1 >/dev/null 2>&1
   fi
   apply_schedutil >/dev/null 2>&1
-  apply_gpu "$TARGET_GPU_PCT" >/dev/null 2>&1
+  apply_gpu "$TARGET_GPU_PCT" 1 >/dev/null 2>&1
   if [ "$WRITES" -gt "$before" ]; then
-    log "strict hold re-asserted mode=$TARGET_MODE profile=$TARGET_PROFILE writes=$((WRITES - before))"
+    HOLD_PENDING_WRITES=$((HOLD_PENDING_WRITES + WRITES - before))
+    HOLD_PENDING_EVENTS=$((HOLD_PENDING_EVENTS + 1))
+    _now=$(date +%s 2>/dev/null || echo 0)
+    is_uint "$_now" || _now=0
+    if [ "$HOLD_LAST_LOG" = 0 ] || [ "$_now" = 0 ] || [ $((_now - HOLD_LAST_LOG)) -ge 60 ]; then
+      log "strict hold re-asserted mode=$TARGET_MODE profile=$TARGET_PROFILE writes=$HOLD_PENDING_WRITES events=$HOLD_PENDING_EVENTS"
+      HOLD_PENDING_WRITES=0
+      HOLD_PENDING_EVENTS=0
+      HOLD_LAST_LOG=$_now
+    fi
   fi
   return 0
 }

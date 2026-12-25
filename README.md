@@ -231,7 +231,7 @@ Build a module ZIP locally:
 
 ```sh
 sh tests/sim_test.sh
-zip -r HyperWing-v0.2.4.zip \
+zip -r HyperWing-v0.2.5.zip \
   module.prop customize.sh post-fs-data.sh service.sh uninstall.sh action.sh \
   bin config webroot tools README.md CHANGELOG.md LICENSE docs
 ```
@@ -457,7 +457,7 @@ Expected:
 
 - `sconfig` stays `10`.
 - GPU OPP lock stays active.
-- The log records `strict hold re-asserted` if heat control tries to lower CPU/GPU settings.
+- The log records a throttled `strict hold re-asserted` summary if heat control tries to lower CPU/GPU settings, plus a session summary on exit.
 
 Optional drift test while Mode C is active and BGMI is in front:
 
