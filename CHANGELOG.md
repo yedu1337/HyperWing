@@ -1,10 +1,16 @@
 # Changelog
 
+## v0.2.3
+
+### Changed
+
+- Restored module author branding to `HyperWing`.
+
 ## v0.2.2
 
 ### Changed
 
-- Updated module author branding to `yedu1337 @ HyperWing`.
+- Updated module author branding.
 
 ## v0.2.1
 
