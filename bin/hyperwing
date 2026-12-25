@@ -10,7 +10,7 @@ MODDIR=$(CDPATH= cd -- "$SELF_DIR/.." 2>/dev/null && pwd)
 SELF="$SELF_DIR/$(basename -- "$0")"
 CFG_DIR="$MODDIR/config"
 ROOT=${HYPERWING_ROOT:-}
-VERSION="v0.2.5"
+VERSION="v0.2.6"
 
 if [ -n "${HYPERWING_STATE:-}" ]; then
   STATE=$HYPERWING_STATE
@@ -231,7 +231,18 @@ restore_one_node() {
   # the normal vendor thermal profile instead.
   case "$_p" in
     *thermal_message/sconfig)
-      case "$_v" in ''|-*) _v=0 ;; esac ;;
+      case "$_v" in ''|-*) _v=0 ;; esac
+      if printf '%s\n' "$_v" > "$_p" 2>/dev/null; then
+        _got=$(read_node_first "$_p" 2>/dev/null)
+        if [ "$_got" = "$_v" ]; then
+          return 0
+        fi
+        log "restore verify failed: $_p wrote $_v read ${_got:-empty}"
+        return 1
+      fi
+      log "restore failed: $_p <- $_v"
+      return 1
+      ;;
   esac
   if printf '%s\n' "$_v" > "$_p" 2>/dev/null; then
     return 0

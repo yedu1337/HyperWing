@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.2.6
+
+### Fixed
+
+- Verify the thermal `sconfig` read-back after restoring the normal profile; if the write is rejected or does not stick, the restore is reported as failed and the snapshot is kept for retry.
+
 ## v0.2.5
 
 ### Changed
