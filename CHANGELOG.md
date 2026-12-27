@@ -1,5 +1,20 @@
 # Changelog
 
+## v0.2.11
+
+### Changed
+
+- Mode C — Extreme now runs **CoolWing-style** while a game is active:
+  - HyperWing pauses the vendor userspace thermal service (`mi_thermald`) when Mode C starts and starts it again when gaming mode ends, when the screen turns off (if screen-off restore is on), when the watcher stops, or on normal restore.
+  - The userspace heat guard is skipped in Mode C, so it no longer drops the GPU lock to 219 MHz / `sconfig=0` when the battery reaches 46 °C. CPU/GPU targets and strict hold stay active for the whole session.
+  - Kernel, hardware, and emergency battery protection are still left in place; HyperWing does not disable hardware shutdown or charging safety limits.
+- Mode B — Relaxed Gaming keeps the existing heat guard (enter at ~49 °C VS / 46 °C battery, clear at ~47 °C VS / 44 °C battery).
+- `status`, `ui-state`, telemetry, and the WebUI Technical details now show whether the vendor heat service is active or paused. Mode C warnings and docs explain the reduced software heat protection clearly.
+
+### Verified
+
+- Offline simulation tests cover Mode C pausing/restarting `mi_thermald`, skipping the heat guard at 52 °C VS / 48 °C battery while keeping `sconfig=10`, GPU index 0, and CPU floors, switching Mode C back to Mode B, and Mode B heat-guard behavior remaining unchanged.
+
 ## v0.2.10
 
 ### Fixed

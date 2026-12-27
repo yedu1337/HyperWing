@@ -23,7 +23,7 @@ esac
 SELF="$SELF_DIR/${0##*/}"
 CFG_DIR="$MODDIR/config"
 ROOT=${HYPERWING_ROOT:-}
-VERSION="v0.2.10"
+VERSION="v0.2.11"
 
 if [ -n "${HYPERWING_STATE:-}" ]; then
   STATE=$HYPERWING_STATE
@@ -354,7 +354,7 @@ boot_sync() {
       rm -f "$SNAP" "$STATE/snapshot.failed" "$STATE/expected_sconfig" \
             "$STATE/active_pkg" "$STATE/active_mode" "$STATE/active_profile" \
             "$STATE/manual" "$STATE/current_fg" "$STATE/dirty" \
-            "$STATE/hold_guard" "$STATE/telemetry_ts"
+            "$STATE/hold_guard" "$STATE/telemetry_ts" "$STATE/vendor_thermald_paused"
       hw_out normal > "$STATE/active"
       log "new boot session; cleared previous runtime state"
     else
@@ -825,7 +825,8 @@ effective_mode_for_pkg() {
   effective_mode_for_gname "$gname" "$selected"
 }
 
-# auto = strict hold only for Mode C, 1 = always while gaming, 0 = off.
+# auto = strict hold for Modes B and C while gaming, 1 = always while gaming, 0 = off.
+# Mode B's heat guard can still pause hold when hot; Mode C skips the heat guard.
 strict_hold_enabled_for_mode() {
   local mode=$1 v
   cfg_load_cache
@@ -1193,6 +1194,41 @@ notify_event() {
   cmd notification post -S bigtext -t "$1" hyperwing "$2" >/dev/null 2>&1 || true
 }
 
+# Mode C intentionally mirrors CoolWing's effective behavior on xaga: the
+# vendor userspace thermal daemon is paused while a game is active and started
+# again when HyperWing restores normal. Kernel/hardware limits are never touched.
+vendor_thermal_pause_locked() {
+  local state
+  command -v getprop >/dev/null 2>&1 || return 0
+  command -v stop >/dev/null 2>&1 || return 0
+  state=$(getprop init.svc.mi_thermald 2>/dev/null || true)
+  case "$state" in
+    running|restarting) ;;
+    *) return 0 ;;
+  esac
+  hw_out 1 > "$STATE/vendor_thermald_paused" 2>/dev/null || return 0
+  if stop mi_thermald >/dev/null 2>&1; then
+    log "Mode C: paused vendor mi_thermald (CoolWing-style; restored on exit)"
+  else
+    rm -f "$STATE/vendor_thermald_paused" 2>/dev/null || true
+    log "Mode C: failed to pause vendor mi_thermald"
+  fi
+}
+
+vendor_thermal_resume_locked() {
+  [ -f "$STATE/vendor_thermald_paused" ] || return 0
+  if ! command -v start >/dev/null 2>&1; then
+    rm -f "$STATE/vendor_thermald_paused" 2>/dev/null || true
+    return 0
+  fi
+  if start mi_thermald >/dev/null 2>&1; then
+    rm -f "$STATE/vendor_thermald_paused" 2>/dev/null || true
+    log "vendor mi_thermald resumed"
+  else
+    log "vendor mi_thermald restart failed; will retry"
+  fi
+}
+
 # --- apply / restore (caller must hold the lock) ---------------------------
 apply_game_locked() {
   local selected=$1 pkg=$2 manual=$3
@@ -1213,6 +1249,11 @@ apply_game_locked() {
   rm -f "$STATE/hold_guard" "$STATE/telemetry_ts" 2>/dev/null
 
   compute_profile_targets "$selected" "$pkg"
+  if [ "$TARGET_MODE" = C ]; then
+    vendor_thermal_pause_locked
+  else
+    vendor_thermal_resume_locked
+  fi
 
   apply_sconfig "$TARGET_MODE"
   if [ "$TARGET_CPU_MODE" = pct ]; then
@@ -1250,6 +1291,7 @@ restore_normal_locked() {
   if [ "$had" = 1 ]; then telemetry_log_locked exit >/dev/null 2>&1 || true; fi
   rm -f "$STATE/hold_guard" "$STATE/telemetry_ts" 2>/dev/null
   restore_snapshot >/dev/null 2>&1 || true
+  vendor_thermal_resume_locked
   rm -f "$STATE/manual" "$STATE/active_pkg" "$STATE/active_mode" \
         "$STATE/active_profile" "$STATE/expected_sconfig"
   hw_out normal > "$STATE/active"
@@ -1375,7 +1417,9 @@ guard_check_locked() {
   local mode _vs _bat _cool _present reason _vss _bats
   GUARD_RESUMED=0
   mode=$(cat "$STATE/active_mode" 2>/dev/null)
-  case "$mode" in B|C) ;; *) return 0 ;; esac
+  # Mode C is CoolWing-style: vendor mi_thermald is paused and no userspace
+  # heat guard runs. Mode B keeps the heat guard.
+  case "$mode" in C) return 0 ;; B) ;; *) return 0 ;; esac
   _vs=$(temp_board_mc 2>/dev/null || true)
   _bat=$(temp_battery_mc 2>/dev/null || true)
   if [ -f "$STATE/hold_guard" ]; then
@@ -1473,7 +1517,9 @@ telemetry_log_locked() {
   fi
   hold=off
   [ -f "$STATE/hold_guard" ] && hold=active
-  log "telemetry[$label] mode=${mode:-?} profile=${prof:-default} sconfig=$sc vs=$_vss battery=$_bats mtktsAP=$_ap charger=$_chg capacity=${cap:-?}% status=${status:-?} current=${cur_ma}mA cpu_limit=${cpu_lim:-?} gpu_limit=${gpu_lim:-?}${cpu_str} gpu_fix=${fix:--} gpu_cur=${_gpu_cur} gpu_info=${gpu_info:--} thermal_ap=${gpu_ap:--} cooling=${_cool} guard=$hold strict_hold=$(cfg_get strict_hold auto)"
+  _vt=active
+  [ -f "$STATE/vendor_thermald_paused" ] && _vt=paused
+  log "telemetry[$label] mode=${mode:-?} profile=${prof:-default} sconfig=$sc vs=$_vss battery=$_bats mtktsAP=$_ap charger=$_chg capacity=${cap:-?}% status=${status:-?} current=${cur_ma}mA cpu_limit=${cpu_lim:-?} gpu_limit=${gpu_lim:-?}${cpu_str} gpu_fix=${fix:--} gpu_cur=${_gpu_cur} gpu_info=${gpu_info:--} thermal_ap=${gpu_ap:--} cooling=${_cool} guard=$hold strict_hold=$(cfg_get strict_hold auto) vendor_thermal=$_vt"
   _now=$(date +%s 2>/dev/null || echo 0)
   is_uint "$_now" || _now=0
   [ "$_now" -gt 0 ] && hw_out "$_now" > "$STATE/telemetry_ts" 2>/dev/null || true
@@ -1655,9 +1701,10 @@ cmd_status() {
   echo "Active profile: $active$([ "$active" = game ] && echo "  mode=${amode:-?} pkg=${pkg:-?} profile=${prof:-default} manual=$manual")"
   echo "Watcher: $dstate    Foreground: ${fg:-unknown}"
   guard="off"; [ -f "$STATE/hold_guard" ] && guard="active (boost paused for cooling)"
+  vthermal="active"; [ -f "$STATE/vendor_thermald_paused" ] && vthermal="paused (Mode C CoolWing-style)"
   echo "Thermal node: $sconf"
   echo "GPU backend: ${GPU_BACKEND:-none}    OPP lock: $glock"
-  echo "Heat guard: $guard"
+  echo "Heat guard: $guard    Vendor heat service: $vthermal"
   echo "Game packages: ${pkgs:-none}"
   echo "Helpers: gpu=$([ "$(cfg_get helper_gpu 1)" = 1 ] && echo on || echo off) brightness=$([ "$(cfg_get helper_brightness 0)" = 1 ] && echo on || echo off) charge=$([ "$(cfg_get helper_charge 0)" = 1 ] && echo on || echo off) extra_tweaks=$([ "$(cfg_get extra_tweaks 0)" = 1 ] && echo on || echo off)"
   echo "Automation: strict_hold=$(cfg_get strict_hold auto) screen_off_restore=$(cfg_get screen_off_restore 1) game overrides: bgmi=$(cfg_get game_mode_bgmi default) pubgm=$(cfg_get game_mode_pubgm default) newstate=$(cfg_get game_mode_newstate default)"
@@ -1759,6 +1806,7 @@ cmd_ui_state() {
     [ -n "$_gpu_lock" ] || _gpu_lock="-"
   fi
   _guard=off; [ -f "$STATE/hold_guard" ] && _guard=active
+  _vt=active; [ -f "$STATE/vendor_thermald_paused" ] && _vt=paused
   _dirty=0; [ -f "$STATE/dirty" ] && _dirty=1
   _bl=0; [ -n "${BACKLIGHT:-}" ] && [ -e "$BACKLIGHT" ] && _bl=1
   _cc=0; [ -n "${CHARGE_CURRENT:-}" ] && [ -e "$CHARGE_CURRENT" ] && _cc=1
@@ -1817,6 +1865,7 @@ cmd_ui_state() {
   _u gpu_backend "${GPU_BACKEND:-none}"
   _u gpu_lock "$_gpu_lock"
   _u guard "$_guard"
+  _u vendor_thermal "$_vt"
   _u backlight_available "$_bl"
   _u charge_current_available "$_cc"
   _u charge_pause_available "$_cp"
@@ -1946,7 +1995,7 @@ cmd_daemon() {
       rm -f "$STATE/watcher.pid" "$STATE/stop"
       boot_sync >/dev/null 2>&1 || true
       lock_acquire || return 1
-      if [ "$(cat "$STATE/active" 2>/dev/null)" = game ] || [ -f "$SNAP" ]; then
+      if [ "$(cat "$STATE/active" 2>/dev/null)" = game ] || [ -f "$SNAP" ] || [ -f "$STATE/vendor_thermald_paused" ]; then
         restore_normal_locked --quiet
       fi
       lock_release
@@ -1989,7 +2038,7 @@ cmd_watch() {
 
   # Recover from a prior interrupted session without leaving gaming values applied.
   lock_acquire || exit 1
-  if [ "$(cat "$STATE/active" 2>/dev/null)" = game ] || [ -f "$SNAP" ]; then
+  if [ "$(cat "$STATE/active" 2>/dev/null)" = game ] || [ -f "$SNAP" ] || [ -f "$STATE/vendor_thermald_paused" ]; then
     log "watcher startup: recovering leftover gaming profile"
     restore_normal_locked --quiet
   fi
@@ -2014,6 +2063,18 @@ cmd_watch() {
     read_line_var "$STATE/manual"; manual=$_RL; [ -n "$manual" ] || manual=0
     read_line_var "$STATE/active"; active=$_RL; [ -n "$active" ] || active=normal
 
+    # Defensive recovery: never leave the vendor thermal service paused while
+    # normal mode is active (for example if a startup restore was interrupted).
+    if [ "$active" != game ] && [ -f "$STATE/vendor_thermald_paused" ]; then
+      if lock_acquire; then
+        read_line_var "$STATE/active"; _act_now=$_RL
+        if [ "$_act_now" != game ]; then
+          vendor_thermal_resume_locked
+        fi
+        lock_release
+      fi
+    fi
+
     # Retry a previously failed restore occasionally (e.g. node temporarily busy).
     if [ "$active" != game ] && [ -f "$STATE/dirty" ]; then
       retry_tick=$((retry_tick + 1))
@@ -2021,6 +2082,7 @@ cmd_watch() {
         retry_tick=0
         if lock_acquire; then
           restore_snapshot >/dev/null 2>&1 || true
+          vendor_thermal_resume_locked
           lock_release
         fi
       fi
@@ -2154,7 +2216,7 @@ cmd_watch() {
   done
 
   lock_acquire || true
-  if [ "$(cat "$STATE/active" 2>/dev/null)" = game ] || [ -f "$SNAP" ]; then
+  if [ "$(cat "$STATE/active" 2>/dev/null)" = game ] || [ -f "$SNAP" ] || [ -f "$STATE/vendor_thermald_paused" ]; then
     restore_normal_locked --quiet
   fi
   lock_release || true

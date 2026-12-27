@@ -33,7 +33,7 @@ Inspected archive: `HYPER AI - Version 9.zip` (extracted outside the project for
 
 - **Automatic foreground switching** was already covered by HyperWing's shell watcher, with broader dynamic PUBG variant discovery and per-game profiles.
 - **Screen-state awareness**: added `screen_off_restore=1`, which restores stock when the screen turns off during a game and re-applies gaming mode when the screen returns.
-- **Drift re-assertion**: added `strict_hold` (`auto` = Modes B and C with the heat guard, `1` = all modes, `0` = off), which pins CPU bounds, GPU lock and schedutil tuning without disturbing the stock snapshot.
+- **Drift re-assertion**: added `strict_hold` (`auto` = Modes B and C, `1` = all modes, `0` = off), which pins CPU bounds, GPU lock and schedutil tuning without disturbing the stock snapshot. Mode B pauses boost with a heat guard when hot; Mode C is CoolWing-style and skips the heat guard.
 - **Set-once per-game behavior**: added `game_mode_bgmi`, `game_mode_pubgm`, `game_mode_newstate` overrides (`A`/`B`/`C`/`default`) in the WebUI and CLI.
 - **Live config behavior**: watcher ticks read the current config, and changing mode, overrides or helpers while gaming re-applies immediately; the WebUI polls state and logs.
 - **Clean notifications**: kept Android's standard `cmd notification post`, avoiding a bundled APK or accessibility service.
@@ -41,7 +41,7 @@ Inspected archive: `HYPER AI - Version 9.zip` (extracted outside the project for
 ## What HyperWing deliberately did not adopt
 
 - No ROM gate or Chozen-only paths, no bundled native binaries or APKs, and no WebUI CDN dependencies.
-- No stopping of vendor thermal services, no `thermalservice`/`fixed-performance-mode` overrides, no governor switching, no GED boost writes, no logd control, no boot prop rewrites, no cache deletion, no debloat list, and no destructive tamper cleanup.
+- No global thermal-service patching or permanent stubs; Mode C only pauses the userspace `mi_thermald` service while active with a clear CoolWing-style heat warning and restarts it on exit. No `thermalservice`/`fixed-performance-mode` overrides, no governor switching, no GED boost writes, no logd control, no boot prop rewrites, no cache deletion, no debloat list, and no destructive tamper cleanup.
 - All actual sysfs writes remain runtime-discovered, optional, snapshotted once per boot and restored on exit.
 
 **Conclusion:** HYPER AI is a Chozen-ROM-specific native tuning engine with useful automation ideas but unsafe and incompatible mechanisms for this device. HyperWing already matched or safely improved on its useful behaviors; no HYPER AI code or assets need to be imported.

@@ -91,8 +91,8 @@
           </button>
           <button type="button" class="mode-card mode-danger" data-mode="C" role="radio" aria-checked="false">
             <span class="mode-top"><span class="mode-badge">C</span><strong>Extreme</strong><span class="warn-tag">HIGH HEAT</span></span>
-            <span class="mode-desc">Maximum performance with the relaxed heat policy and higher CPU/GPU targets. The phone can get very hot, drain faster or shut down unexpectedly. Use a cooler. Pauses boost automatically if the phone gets too hot.</span>
-            <span class="mode-meta">Relaxed heat policy · High CPU floor · Full GPU</span>
+            <span class="mode-desc">Maximum performance with the relaxed heat policy and higher CPU/GPU targets. CoolWing-style: pauses the vendor heat service while gaming and skips the heat guard. The phone can get very hot, drain faster or shut down unexpectedly. Use a cooler.</span>
+            <span class="mode-meta">CoolWing-style · Vendor heat service paused · High CPU floor · Full GPU</span>
           </button>
         </div>
         <div id="modeNote" class="note"></div>
@@ -185,8 +185,8 @@
           <div class="row">
             <div>
               <strong>Keep game boost steady</strong>
-              <small>Stops the phone's heat control from lowering the game performance settings while you play. Automatic uses this for Relaxed Gaming and Extreme. If the phone gets too hot, the heat guard pauses the boost and returns the normal heat policy until it cools.</small>
-              <span class="mini-status">Automatic = Relaxed Gaming + Extreme · Pauses automatically when hot</span>
+              <small>Stops the phone's heat control from lowering the game performance settings while you play. Automatic uses this for Relaxed Gaming and Extreme. Relaxed Gaming pauses boost with the heat guard if the phone gets too hot; Extreme is CoolWing-style with the vendor heat service paused and no heat guard.</small>
+              <span class="mini-status">Automatic = Relaxed Gaming + Extreme · B has heat guard · C is CoolWing-style</span>
             </div>
             <select id="strict_hold" class="text-input compact-select" aria-label="Keep game boost steady">
               <option value="auto">Automatic (Relaxed + Extreme)</option>
@@ -283,7 +283,12 @@
             <div>
               <span>Heat guard</span>
               <strong id="diagGuard">-</strong>
-              <small>Whether HyperWing is pausing the game boost because the phone is too hot. It resumes automatically after the phone cools.</small>
+              <small>Whether HyperWing is pausing the game boost because the phone is too hot. It resumes automatically after the phone cools. Mode C is CoolWing-style and does not use the heat guard.</small>
+            </div>
+            <div>
+              <span>Vendor heat service</span>
+              <strong id="diagVendor">-</strong>
+              <small>Shows whether the phone's vendor thermal service (mi_thermald) is running normally or paused while Mode C is active. It is restarted when gaming mode ends.</small>
             </div>
             <div>
               <span>Screen state</span>
@@ -323,7 +328,7 @@
   <div id="modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
     <div class="modal-card">
       <h3 id="modalTitle">Enable Extreme mode?</h3>
-      <p id="modalBody">Extreme mode uses the relaxed heat policy with higher CPU and GPU targets for maximum performance. The Redmi K50i can get very hot, drain the battery faster, stutter when hot or shut down unexpectedly. The heat guard pauses boost if the phone gets too hot, but battery and hardware protection still apply. Use a cooler and continue only if you accept this risk.</p>
+      <p id="modalBody">Extreme mode uses the relaxed heat policy with higher CPU and GPU targets for maximum performance. It runs CoolWing-style: while a game is active it pauses the phone's vendor heat service and does not pause boost with the heat guard. The Redmi K50i can get very hot, drain the battery faster, stutter when hot or shut down unexpectedly. Battery, kernel and hardware emergency protection still apply. Use a cooler and continue only if you accept this risk.</p>
       <label class="check-row">
         <input type="checkbox" id="modalConfirm">
         <span>I understand the heat risk and want to use Extreme mode.</span>

@@ -115,9 +115,35 @@ Measured on xagain (Magisk/KernelSU root shell, Android 17, ESK Reborn 0.3.3):
 - Screen state fast path: backlight brightness `32` → `screen_on=1`; `input keyevent KEYCODE_POWER` → brightness `0`, `screen_on=0`; wake → brightness `626`, `screen_on=1`. No `dumpsys` was needed.
 - Probe cache persisted as `PROBE_VERSION='v0.2.10'` and did not re-probe on subsequent `ui-state` calls.
 
+## Dec 27 evening heat-guard sessions and v0.2.11 Mode C response
+
+Two BGMI sessions were captured after the user reported "okay at first, then full of frame drops":
+
+- **Mode B (16:59–17:15, unplugged):** started at VS 38 °C / battery 38 °C, GPU fixed at stack index 8 (773 MHz). At 17:07:59 the heat guard fired on battery 46 °C, released the GPU lock (`gpu_cur=219000`), restored stock CPU bounds, and wrote `sconfig=0`. It cleared at 17:11:36, re-triggered at 17:14:09 on battery 46 °C, and stayed active until exit.
+- **Mode C (17:17–17:32, unplugged):** started warm at battery 43 °C, GPU fixed at stack index 0 (852 MHz). At 17:20:18 battery 46 °C fired the heat guard (GPU 219 MHz); it cleared at 17:24:53, re-triggered at 17:27:28, and cleared at 17:31:34 near exit.
+
+The repeated drop to 219 MHz was the heat guard, not random throttling. The user asked for Mode C to behave exactly like CoolWing. Re-inspection of `Cool6Wing.zip` showed its effective xaga change is replacing `/system/vendor/bin/mi_thermald` with a 51-byte comment stub, so `mi_thermald` never runs; CoolWing has no userspace heat guard and none of its xaga-inapplicable Qualcomm/OPPO files are active. Its installer also contains ad/Telegram redirect links, and HyperWing still does not include or execute any CoolWing files.
+
+v0.2.11 therefore makes Mode C CoolWing-style using native shell controls:
+
+- On Mode C game apply, `stop mi_thermald` is run and `$STATE/vendor_thermald_paused` is written; `sconfig=10`, CPU floors/ceilings, GPU stack OPP lock, and strict hold are then applied.
+- `guard_check_locked` returns immediately for Mode C, so VS/battery temperatures do not trigger the heat guard or release boost.
+- Normal restore (game exit, screen-off restore, watcher stop, disable, config reset) writes the saved stock snapshot, then runs `start mi_thermald` and clears the marker.
+- Mode B keeps the existing heat guard. Kernel, hardware, and emergency battery protection are untouched.
+
+### Live validation (v0.2.11 on xagain)
+
+- Installed v0.2.11 with watcher stopped, then started the watcher: status showed `Heat guard: off    Vendor heat service: active`, `mi_thermald` running, marker absent.
+- Manual Mode C apply (while charging at 32%, VS 38 °C / battery 38 °C):
+  - `init.svc.mi_thermald=stopped`, `$STATE/vendor_thermald_paused` present.
+  - `sconfig=10`, GPU fixed at stack index 0 (`852 MHz`), CPU floors policy0 1.1 GHz / policy4 1.6 GHz.
+  - `ui-state` reported `active=game`, `active_mode=C`, `guard=off`, `vendor_thermal=paused`; telemetry included `vendor_thermal=paused`.
+- `apply normal`: `mi_thermald` running again, marker absent, `sconfig=0`, GPU free (`-1`), `ui-state` reported `active=normal`, `vendor_thermal=active`.
+- Observed while charging: CPU `scaling_max_freq` was repeatedly clamped to policy0 1.4 GHz / policy4 2.35 GHz / policy7 2.2 GHz and strict hold corrected it. Restarting `mi_thermald` manually with `sconfig=10` did not stop the clamp, so it is not caused by pausing `mi_thermald`; likely a charging/kernel-side limiter to investigate separately if it persists on unplugged sessions.
+
 ## History and boundaries
 
-- CoolWing v6 (`CWgsm`) was inspected and found unsafe to flash as-is (Qualcomm/OPPO hard-coded paths, third-party scripts, ad/promotion links, unsafe stubs). HyperWing does not include or execute any of its files.
+- CoolWing v6 (`CWgsm`) was inspected and found unsafe to flash as-is (Qualcomm/OPPO hard-coded paths, third-party scripts, ad/promotion links, unsafe stubs). HyperWing does not include or execute any of its files. v0.2.11 reproduces only its effective xaga mechanism (paused `mi_thermald` + no userspace heat guard) for Mode C via dynamic `stop`/`start` of the existing service, with automatic restore.
 - OctWing and GamWing were inspected for ideas only; HyperWing does not include their unsafe panic/log/fsync/SQLite or Qualcomm tweaks.
 - HYPER AI (Chozen ROM) was inspected for automation ideas only; HyperWing does not include its binaries, ROM gate, thermal-service overrides, bundled APK, CDN WebUI, or destructive behaviors.
 - `themes`/charging/GPU behavior is conservative: only nodes that exist and are writable are touched, always snapshotted first.

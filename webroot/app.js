@@ -297,7 +297,8 @@
     $("diagSconfig").textContent = state.sconfig_path || "-";
     $("diagSconfigCur").textContent = state.sconfig_current || "-";
     $("diagGpuLock").textContent = state.gpu_lock || "-";
-    $("diagGuard").textContent = state.guard === "active" ? "Active — boost paused for cooling" : "Ready";
+    $("diagGuard").textContent = state.guard === "active" ? "Active — boost paused for cooling" : (state.active === "game" && state.active_mode === "C" ? "Skipped in Mode C (CoolWing-style)" : "Ready");
+    $("diagVendor").textContent = state.vendor_thermal === "paused" ? "Paused — restart on exit" : "Running normally";
     $("diagScreen").textContent = state.screen_on === "0" ? "Off" : "On";
     var bat = (state.battery_capacity || "-") + "%";
     if (state.battery_temp && state.battery_temp !== "-") {
@@ -378,10 +379,10 @@
     if (pendingOverrideId) {
       var name = gameName(pendingOverrideId.replace("game_mode_", ""));
       $("modalTitle").textContent = "Use Extreme mode for " + name + "?";
-      $("modalBody").textContent = "When this game is open, HyperWing will automatically use Extreme mode. Extreme uses the relaxed heat policy with higher CPU and GPU targets for maximum performance. The Redmi K50i can get very hot, drain the battery faster, stutter when hot or shut down unexpectedly. The heat guard pauses boost if the phone gets too hot, but battery and hardware protection still apply. Use a cooler and continue only if you accept this risk.";
+      $("modalBody").textContent = "When this game is open, HyperWing will automatically use Extreme mode. Extreme runs CoolWing-style: while the game is active it uses the relaxed heat policy with higher CPU and GPU targets, pauses the phone's vendor heat service and does not pause boost with the heat guard. The Redmi K50i can get very hot, drain the battery faster, stutter when hot or shut down unexpectedly. Battery, kernel and hardware emergency protection still apply. Use a cooler and continue only if you accept this risk.";
     } else {
       $("modalTitle").textContent = "Enable Extreme mode?";
-      $("modalBody").textContent = "Extreme mode uses the relaxed heat policy with higher CPU and GPU targets for maximum performance. The Redmi K50i can get very hot, drain the battery faster, stutter when hot or shut down unexpectedly. The heat guard pauses boost if the phone gets too hot, but battery and hardware protection still apply. Use a cooler and continue only if you accept this risk.";
+      $("modalBody").textContent = "Extreme mode uses the relaxed heat policy with higher CPU and GPU targets for maximum performance. It runs CoolWing-style: while a game is active it pauses the phone's vendor heat service and does not pause boost with the heat guard. The Redmi K50i can get very hot, drain the battery faster, stutter when hot or shut down unexpectedly. Battery, kernel and hardware emergency protection still apply. Use a cooler and continue only if you accept this risk.";
     }
     $("modalConfirm").checked = false;
     $("modalOk").disabled = true;

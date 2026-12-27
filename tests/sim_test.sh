@@ -122,15 +122,31 @@ case "\$1" in
 esac
 EOF
 chmod +x "$F/dumpsys"
-cat > "$F/getprop" <<'EOF'
+printf 'running\n' > "$S/mi_thermald.state"
+cat > "$F/getprop" <<EOF
 #!/bin/sh
-case "$1" in
+case "\$1" in
   ro.product.model) echo "22041216I" ;;
   ro.product.device) echo "xagain" ;;
   ro.build.version.release) echo "14" ;;
+  init.svc.mi_thermald) cat "$S/mi_thermald.state" 2>/dev/null || echo stopped ;;
 esac
 EOF
 chmod +x "$F/getprop"
+cat > "$F/stop" <<EOF
+#!/bin/sh
+echo "stop \$1" >> "$S/thermald.calls"
+[ "\$1" = mi_thermald ] && echo stopped > "$S/mi_thermald.state"
+exit 0
+EOF
+chmod +x "$F/stop"
+cat > "$F/start" <<EOF
+#!/bin/sh
+echo "start \$1" >> "$S/thermald.calls"
+[ "\$1" = mi_thermald ] && echo running > "$S/mi_thermald.state"
+exit 0
+EOF
+chmod +x "$F/start"
 
 hw() { PATH="$F:$PATH" HYPERWING_ROOT="$R" HYPERWING_STATE="$S" sh "$PROJ/bin/hyperwing" "$@"; }
 fail() { echo "FAIL: $*" >&2; exit 1; }
@@ -192,14 +208,23 @@ expect "$(cat "$R/sys/devices/system/cpu/cpufreq/policy0/schedutil/up_rate_limit
 expect "$(cat "$R/sys/devices/system/cpu/cpufreq/policy0/schedutil/down_rate_limit_us")" "10000" "restore down"
 expect "$( [ -f "$S/snapshot.tsv" ] && echo yes || echo no )" "no" "snapshot cleared"
 
+expect "$(cat "$S/mi_thermald.state")" "running" "mode B did not touch vendor mi_thermald"
 hw mode C >/dev/null
 hw apply game --manual >/dev/null
 expect "$(cat "$R/sys/class/thermal/thermal_message/sconfig")" "10" "mode C sconfig"
 expect "$(cat "$R/proc/gpufreqv2/fix_target_opp_index")" "0" "mode C gpu max"
 expect "$(cat "$R/sys/devices/system/cpu/cpufreq/policy4/scaling_min_freq")" "2000000" "mode C min 55%"
+expect "$(cat "$S/mi_thermald.state")" "stopped" "mode C paused vendor mi_thermald"
+grep -q '^stop mi_thermald$' "$S/thermald.calls" || fail "mode C did not call stop mi_thermald"
+grep -q 'Mode C: paused vendor mi_thermald' "$S/hyperwing.log" || fail "mode C pause not logged"
+expect "$(hw ui-state | sed -n 's/^vendor_thermal=//p')" "paused" "ui-state reports vendor thermal paused"
 hw apply normal >/dev/null
 expect "$(cat "$R/sys/class/thermal/thermal_message/sconfig")" "0" "restore C sconfig"
 expect "$(cat "$R/sys/devices/system/cpu/cpufreq/policy4/scaling_min_freq")" "500000" "restore C min"
+expect "$(cat "$S/mi_thermald.state")" "running" "restore C restarted vendor mi_thermald"
+grep -q '^start mi_thermald$' "$S/thermald.calls" || fail "restore C did not call start mi_thermald"
+grep -q 'vendor mi_thermald resumed' "$S/hyperwing.log" || fail "vendor thermal resume not logged"
+expect "$(hw ui-state | sed -n 's/^vendor_thermal=//p')" "active" "ui-state reports vendor thermal active"
 
 # Mode A must not touch sconfig/min/max/GPU.
 hw mode A >/dev/null
@@ -384,12 +409,39 @@ expect "$(cat "$S/active_mode")" "C" "auto hold keeps C active"
 expect "$(cat "$R/sys/class/thermal/thermal_message/sconfig")" "10" "auto hold C corrects sconfig drift"
 expect "$(cat "$R/sys/devices/system/cpu/cpufreq/policy0/scaling_max_freq")" "2000000" "auto hold C corrects CPU drift"
 expect "$(cat "$R/proc/gpufreqv2/fix_target_opp_index")" "0" "auto hold C corrects GPU drift"
+expect "$(cat "$S/mi_thermald.state")" "stopped" "watcher mode C paused vendor mi_thermald"
+expect "$(hw ui-state | sed -n 's/^vendor_thermal=//p')" "paused" "ui-state reports paused in watcher mode C"
+
+# Mode C is CoolWing-style: hot phone does not trigger the heat guard or release boost.
+printf '52000\n' > "$R/sys/class/thermal/thermal_message/board_sensor_temp"
+printf '480\n' > "$R/sys/class/power_supply/battery/temp"
+sleep 3
+expect "$( [ -f "$S/hold_guard" ] && echo yes || echo no )" "no" "Mode C skipped heat guard"
+expect "$(cat "$R/sys/class/thermal/thermal_message/sconfig")" "10" "Mode C kept sconfig while hot"
+expect "$(cat "$R/proc/gpufreqv2/fix_target_opp_index")" "0" "Mode C kept GPU lock while hot"
+expect "$(cat "$R/sys/devices/system/cpu/cpufreq/policy4/scaling_min_freq")" "2000000" "Mode C kept CPU floor while hot"
+printf '40500\n' > "$R/sys/class/thermal/thermal_message/board_sensor_temp"
+printf '380\n' > "$R/sys/class/power_supply/battery/temp"
+
+# Screen-off restore in Mode C restarts vendor mi_thermald; waking re-enters C and pauses it again.
+printf '0\n' > "$R/sys/class/leds/lcd-backlight/brightness"
+sleep 3
+expect "$(cat "$S/active")" "normal" "Mode C screen-off restored normal mode"
+expect "$(cat "$S/mi_thermald.state")" "running" "Mode C screen-off restarted vendor mi_thermald"
+expect "$(hw ui-state | sed -n 's/^vendor_thermal=//p')" "active" "ui-state active after Mode C screen-off"
+printf '4000\n' > "$R/sys/class/leds/lcd-backlight/brightness"
+sleep 3
+expect "$(cat "$S/active_mode")" "C" "screen-on re-entered Mode C"
+expect "$(cat "$S/mi_thermald.state")" "stopped" "screen-on Mode C paused vendor mi_thermald again"
+expect "$(hw ui-state | sed -n 's/^vendor_thermal=//p')" "paused" "ui-state paused after screen-on Mode C"
 
 # Switching the override back to default re-applies Mode B; auto hold keeps Mode B steady too.
 hw config set game_mode_bgmi Default >/dev/null
 expect "$(hw config get game_mode_bgmi)" "default" "override normalization is case-insensitive"
 expect "$(cat "$S/active_mode")" "B" "override reset re-applies selected B while active"
 expect "$(cat "$R/sys/class/thermal/thermal_message/sconfig")" "10" "override reset B sconfig"
+expect "$(cat "$S/mi_thermald.state")" "running" "override reset B restarted vendor mi_thermald"
+expect "$(hw ui-state | sed -n 's/^vendor_thermal=//p')" "active" "ui-state reports vendor thermal active after B"
 printf '850000\n' > "$R/sys/devices/system/cpu/cpufreq/policy0/scaling_max_freq"
 sleep 3
 expect "$(cat "$R/sys/devices/system/cpu/cpufreq/policy0/scaling_max_freq")" "2000000" "auto hold keeps Mode B CPU steady"
