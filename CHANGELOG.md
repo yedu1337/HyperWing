@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.2.13
+
+### Changed
+
+- Polished documentation links and wording for a cleaner standalone presentation. No functional changes from v0.2.12.
+
 ## v0.2.12
 
 ### Changed

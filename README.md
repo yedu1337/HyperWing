@@ -1,10 +1,5 @@
 # HyperWing
 
-[![Latest release](https://img.shields.io/github/v/release/yedu1337/HyperWing?style=flat-square&color=0ea5e9)](https://github.com/yedu1337/HyperWing/releases/latest)
-[![CI](https://img.shields.io/github/actions/workflow/status/yedu1337/HyperWing/ci.yml?branch=main&style=flat-square&label=CI)](https://github.com/yedu1337/HyperWing/actions/workflows/ci.yml)
-[![License](https://img.shields.io/github/license/yedu1337/HyperWing?style=flat-square)](LICENSE)
-[![Device](https://img.shields.io/badge/device-Redmi%20K50i%20(xaga)-1e3a5f?style=flat-square)](#requirements)
-
 Adaptive gaming and thermal engine for the **Redmi K50i** (`xaga` / `xagain`, model `22041216I`, MediaTek MT6895).
 
 Set it once. HyperWing watches for any PUBG Mobile variant, applies the right gaming profile automatically while it is in the foreground, and restores your stock values when you leave. It uses runtime node discovery, per-boot snapshots, a local WebUI, and a shell CLI.
@@ -42,7 +37,7 @@ HyperWing uses a shell engine and local WebUI with no `/system` mounts, no bundl
 
 ## Installation
 
-1. Download the latest `HyperWing-vX.Y.Z.zip` from [Releases](https://github.com/yedu1337/HyperWing/releases/latest).
+1. Download the latest `HyperWing-vX.Y.Z.zip` from the repository's Releases page.
 2. Open **BakaSU / KernelSU / APatch / Magisk** → **Modules** → install the ZIP from storage.
 3. Reboot the device.
 4. Open the module's **WebUI** or run the CLI as root.
@@ -80,16 +75,12 @@ Default settings work immediately: selected mode **B – Relaxed Gaming**, auto 
 
 ## Updating from BakaSU or another root manager
 
-HyperWing includes `updateJson` in `module.prop`:
-
-```text
-updateJson=https://raw.githubusercontent.com/yedu1337/HyperWing/main/update.json
-```
+HyperWing includes `updateJson` in `module.prop` pointing to the repository's `main` branch `update.json`.
 
 The root manager reads `update.json` from the `main` branch, checks the published release, and can install the new module ZIP directly:
 
 - **BakaSU / KernelSU-compatible managers:** open **Modules** → tap **HyperWing** → use the update control when a new version is announced.
-- **Manual update:** download the new ZIP from [Releases](https://github.com/yedu1337/HyperWing/releases/latest) and install it over the module. User settings in `/data/adb/hyperwing/user.conf` are preserved.
+- **Manual update:** download the new ZIP from the Releases page and install it over the module. User settings in `/data/adb/hyperwing/user.conf` are preserved.
 - **After updating:** reboot when the manager prompts so the new engine and watcher start cleanly.
 
 Published releases are built and attached automatically by [`.github/workflows/release.yml`](.github/workflows/release.yml).
@@ -235,7 +226,7 @@ Build a module ZIP locally:
 
 ```sh
 sh tests/sim_test.sh
-zip -r HyperWing-v0.2.12.zip \
+zip -r HyperWing-v0.2.13.zip \
   module.prop customize.sh post-fs-data.sh service.sh uninstall.sh action.sh \
   bin config webroot tools README.md CHANGELOG.md LICENSE docs
 ```

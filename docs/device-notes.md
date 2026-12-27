@@ -81,7 +81,7 @@ Important consequence: NOLIMITS (`10`) does not simply mean unlimited. Its CPU t
 Both Dec 27 sessions were run while charging, which adds heat and confounds results.
 
 - **Mode C (`sconfig=10`, NOLIMITS) session:** VS rose 35.8 → 47.9 °C, battery 36.3 → 46.9 °C, `mtktsAP` 40.8 → 58.9 °C, `charger_therm` reached 51.8 °C. NOLIMITS CPU thermal steps / `TEMP_STATE` did not trigger in the captured log, yet strict hold re-asserted drifted CPU minimum frequencies every 2–4 s in bursts (6–24 writes/3–11 events per minute). At 11:09:31 VS 46.1 °C, brightness 160 → 401. Lag onset after ~9–11 min was not conclusively proven because the relevant logs were overwritten and GPU frequency/FPS were not logged; likely contributors were combined heat/charging, fixed GPU power, strict-hold re-write churn against OS thermal changes, and NOLIMITS’ 51 °C cliff / broken GPU ceiling.
-- **Mode B (`sconfig=9`, TGAME) session:** BGMI ran with the old (wrong) fixed GPU index 1, CPU0 min 800 MHz, CPU4/7 min 1.2 GHz. TGAME logged CPU0 at 1.7 GHz at 11:34:05 and CPU4/7 oscillating 2.05 ↔ 2.35 GHz every 1–2 s around 45 °C from 11:37:18 (28 entries), matching the user-visible stutter.
+- **Mode B (`sconfig=9`, TGAME) session:** BGMI ran with the old (wrong) fixed GPU index 1, CPU0 min 800 MHz, CPU4/7 min 1.2 GHz. TGAME logged CPU0 at 1.7 GHz at 11:34:05 and CPU4/7 oscillating 2.05 ↔ 2.35 GHz every 1–2 s around 45 °C from 11:37:18 (28 entries), matching the visible stutter.
 - A short 6-process stress test with `sconfig=10` showed `is_cpu_limit=1` around VS 42 °C even though `temp_state=0` and `cpu_limits` were empty; the hidden limiter (possibly FPSGO or another kernel thermal path) is not fully understood. v0.2.7 telemetry logs `is_cpu_limit`/`is_gpu_limit` and limits so future sessions can capture it.
 
 v0.2.7 changes responding to these findings:
@@ -113,7 +113,7 @@ Measured on xagain (Magisk/KernelSU root shell, Android 17, ESK Reborn 0.3.3):
 
 ## Dec 27 evening heat-guard sessions and Mode C behavior
 
-Two BGMI sessions were captured after the user reported "okay at first, then full of frame drops":
+Two BGMI sessions were captured after frame drops appeared mid-session:
 
 - **Mode B (16:59–17:15, unplugged):** started at VS 38 °C / battery 38 °C, GPU fixed at stack index 8 (773 MHz). At 17:07:59 the heat guard fired on battery 46 °C, released the GPU lock (`gpu_cur=219000`), restored stock CPU bounds, and wrote `sconfig=0`. It cleared at 17:11:36, re-triggered at 17:14:09 on battery 46 °C, and stayed active until exit.
 - **Mode C (17:17–17:32, unplugged):** started warm at battery 43 °C, GPU fixed at stack index 0 (852 MHz). At 17:20:18 battery 46 °C fired the heat guard (GPU 219 MHz); it cleared at 17:24:53, re-triggered at 17:27:28, and cleared at 17:31:34 near exit.
