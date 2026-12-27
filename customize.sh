@@ -6,7 +6,7 @@ if ! command -v ui_print >/dev/null 2>&1; then
   ui_print() { printf '%s\n' "$1"; }
 fi
 
-ui_print "- HyperWing v0.2.13"
+ui_print "- HyperWing v0.2.14"
 ui_print "- Target: Redmi K50i (xaga / xagain, model 22041216I, MT6895)"
 ui_print "- Set once and forget: auto-detects games, tunes on launch, restores on exit."
 
@@ -38,6 +38,11 @@ chown -R 0:0 "$MODPATH" 2>/dev/null || true
 mkdir -p /data/adb/hyperwing 2>/dev/null
 chmod 700 /data/adb/hyperwing 2>/dev/null || true
 chown 0:0 /data/adb/hyperwing 2>/dev/null || true
+
+# Flush module files to disk before returning. Some devices use f2fs with
+# fsync_mode=nobarrier; rebooting right after an update or install can
+# otherwise leave the new files present but zero-filled.
+sync 2>/dev/null || true
 
 ui_print "- Installation complete. Reboot, start a PUBG Mobile variant, or open WebUI."
 ui_print "- CLI: su -c 'sh /data/adb/modules/hyperwing/bin/hyperwing status'"

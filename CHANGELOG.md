@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.2.14
+
+### Fixed
+
+- The installer now flushes module files to disk with `sync` after installation. On filesystems using `f2fs` with `fsync_mode=nobarrier`, rebooting immediately after a root-manager update could leave installed files with valid sizes but zero-filled contents (missing WebUI, empty `module.prop`, watcher not starting).
+
 ## v0.2.13
 
 ### Changed
