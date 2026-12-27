@@ -1,5 +1,20 @@
 # Changelog
 
+## v0.2.10
+
+### Fixed
+
+- Fixed the v0.2.9 probe cache check treating an empty `PROBE_ROOT` (the normal value on a real root shell) as unset, which re-ran the full device probe on every `ui-state` refresh. With this fix, `ui-state` dropped from about 2.7 seconds to roughly 20–50 ms on the Redmi K50i (xagain) test device.
+- Removed the remaining expensive external process spawns from the hot path on Android:
+  - Android's `mksh` has no `printf` builtin, so the engine now uses the builtin `print` (with a POSIX `printf` fallback for tests) for state lines, config values, node reads, mode lookups, guard/telemetry readers, and state writes instead of spawning `/system/bin/printf` dozens of times per refresh.
+  - Module path resolution no longer spawns `dirname`/`pwd` on every invocation, and the state directory check no longer runs `mkdir`/`chmod` when the directory already exists.
+
+### Verified on device
+
+- `hyperwing ui-state` measured about 0.02–0.05 s on xagain (previously about 2.73 s in v0.2.9).
+- `config set` measured about 0.13 s.
+- Screen-off/on fast path confirmed on xagain: backlight node `32` → `screen_on=1`, screen off `0` → `screen_on=0`, screen on `626` → `screen_on=1`, with no `dumpsys` call in `ui-state`.
+
 ## v0.2.9
 
 ### Fixed

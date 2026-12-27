@@ -102,7 +102,18 @@ The WebUI/freeze investigation found two main causes of lag while changing optio
 - **Engine overhead:** every 5-second `ui-state` poll and every watcher tick ran `dumpsys power` (hundreds of milliseconds of binder work), and `ui-state` spawned ~70 `awk` processes plus `grep`/`sed`/`head`/`cat`/`tr` chains. Each setting change ran `config set` followed by a separate `ui-state` call. The watcher also spawned `dumpsys` plus foreground/package parsing pipelines every tick. v0.2.9 replaces these with a backlight sysfs screen-state fast path (with `dumpsys` fallback), a revision-backed in-shell config cache, and builtin-only state/probe/node/foreground parsing. Screen-off restore skips the backlight write while the panel is off so restoring stock cannot flip the backlight node back above 0 and look like a wake-up.
 - **WebUI layout/paint:** the log box wrapped very long telemetry lines inside a fixed-width area, the page used a fixed background gradient, the modal used `backdrop-filter: blur()`, and cards/mode cards had large shadows with an opacity transition while busy. v0.2.9 changes the log box to `white-space: pre` horizontal scroll with contained overscroll and removes/reduces those paint-heavy effects. State rendering and log updates are skipped when nothing changed, package chips are cached, and polling/saves are serialized and paused when hidden.
 
-The offline simulator tests cover the sysfs screen-state path, `ui-state` not invoking `dumpsys`, and the screen-off backlight restore behavior. On-device timing and the xaga panel backlight behavior during screen-off still need a final confirmation on the phone.
+The offline simulator tests cover the sysfs screen-state path, `ui-state` not invoking `dumpsys`, and the screen-off backlight restore behavior.
+
+### On-device confirmation (v0.2.10)
+
+Initial v0.2.9 device testing exposed two remaining issues: the probe cache check used `:-` and treated an empty `PROBE_ROOT` on a real root shell as unset, re-running the full probe on every `ui-state`; and Android `mksh` implements `printf` as an external `/system/bin/printf`, so dozens of state lines spawned dozens of processes. v0.2.10 fixes the probe comparison, uses mksh's builtin `print` for hot-path output (POSIX `printf` fallback for offline tests), and resolves module paths and the existing state directory without `dirname`/`pwd`/`mkdir`/`chmod` forks.
+
+Measured on xagain (Magisk/KernelSU root shell, Android 17, ESK Reborn 0.3.3):
+
+- `hyperwing ui-state`: ~0.02–0.05 s per call (v0.2.9 was ~2.73 s; v0.2.8 used `dumpsys` plus ~70 `awk` forks).
+- `hyperwing config set notify 1`: ~0.13 s.
+- Screen state fast path: backlight brightness `32` → `screen_on=1`; `input keyevent KEYCODE_POWER` → brightness `0`, `screen_on=0`; wake → brightness `626`, `screen_on=1`. No `dumpsys` was needed.
+- Probe cache persisted as `PROBE_VERSION='v0.2.10'` and did not re-probe on subsequent `ui-state` calls.
 
 ## History and boundaries
 
