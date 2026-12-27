@@ -15,7 +15,13 @@
   var modalMode = null;
   var pendingOverrideId = null;
   var pollTimer = null;
+  var lastStateRaw = null;
+  var lastChipsKey = "";
+  var stateSeq = 0;
+  var statePending = false;
+  var inflight = 0;
   var lastLog = "";
+  var lastLogText = null;
   var editDirty = { extra_packages: false, disabled_packages: false };
 
   var CONFIG_LABELS = {
@@ -263,24 +269,28 @@
       ? "Charging control: Current limit ready"
       : (state.charge_pause_available === "1" ? "Charging control: Pause option ready" : "Charging control: Not available on this phone");
 
-    // Package chips
+    // Package chips (rebuild only when the package lists actually change)
     var pkgs = (state.game_packages || "").trim().split(/\s+/).filter(Boolean);
     var installed = (state.installed_games || "").trim().split(/\s+/).filter(Boolean);
-    var chips = $("packageChips");
-    chips.textContent = "";
-    if (!pkgs.length) {
-      var empty = document.createElement("span");
-      empty.className = "chips-empty";
-      empty.textContent = "No games found yet. Tap Refresh game detection.";
-      chips.appendChild(empty);
-    } else {
-      pkgs.forEach(function (p) {
-        var chip = document.createElement("span");
-        chip.className = "chip" + (installed.indexOf(p) >= 0 ? " installed" : "");
-        chip.textContent = p;
-        chip.title = installed.indexOf(p) >= 0 ? "Installed on this phone" : "Supported game (not installed or not detected)";
-        chips.appendChild(chip);
-      });
+    var chipKey = pkgs.join(" ") + "|" + installed.join(" ");
+    if (chipKey !== lastChipsKey) {
+      lastChipsKey = chipKey;
+      var chips = $("packageChips");
+      chips.textContent = "";
+      if (!pkgs.length) {
+        var empty = document.createElement("span");
+        empty.className = "chips-empty";
+        empty.textContent = "No games found yet. Tap Refresh game detection.";
+        chips.appendChild(empty);
+      } else {
+        pkgs.forEach(function (p) {
+          var chip = document.createElement("span");
+          chip.className = "chip" + (installed.indexOf(p) >= 0 ? " installed" : "");
+          chip.textContent = p;
+          chip.title = installed.indexOf(p) >= 0 ? "Installed on this phone" : "Supported game (not installed or not detected)";
+          chips.appendChild(chip);
+        });
+      }
     }
 
     // Diagnostics
@@ -299,36 +309,55 @@
     $("diagState").textContent = state.state_dir || "-";
   }
 
-  function refreshState() {
+  function refreshState(force) {
     if (!hasBridge()) return Promise.resolve();
+    if (statePending && !force) return Promise.resolve();
+    var seq = ++stateSeq;
+    statePending = true;
     return hw("ui-state").then(function (out) {
+      if (seq !== stateSeq) return;
+      statePending = false;
+      if (!force && out === lastStateRaw) return;
+      lastStateRaw = out;
       var next = parseKv(out);
       if (Object.keys(next).length) state = next;
       render();
+    }, function () {
+      if (seq === stateSeq) statePending = false;
     });
   }
 
   function refreshLog() {
     if (!hasBridge()) return Promise.resolve();
-    return hw("log 80").then(function (out) {
-      lastLog = out || "(no log yet)";
-      $("logBox").textContent = lastLog;
-      $("logBox").scrollTop = $("logBox").scrollHeight;
+    return hw("log 60").then(function (out) {
+      var txt = out || "(no log yet)";
+      if (txt !== lastLogText) {
+        lastLogText = txt;
+        lastLog = txt;
+        $("logBox").textContent = txt;
+        $("logBox").scrollTop = $("logBox").scrollHeight;
+      }
     }).catch(function (e) {
+      lastLogText = null;
       $("logBox").textContent = "Could not read log: " + e.message;
     });
   }
 
   function setConfig(key, value, quiet) {
     if (!hasBridge()) return Promise.resolve(false);
+    inflight++;
     return hw("config set " + shellQuote(key) + " " + shellQuote(String(value)))
       .then(function () {
         if (!quiet) toast(configLabel(key) + " saved", "ok");
-        return refreshState().then(function () { return true; });
+        return refreshState(true).then(function () { return true; });
       })
       .catch(function (e) {
         toast("Could not save " + configLabel(key).toLowerCase() + ": " + e.message, "error");
-        return refreshState().then(function () { return false; });
+        return refreshState(true).then(function () { return false; });
+      })
+      .then(function (ok) {
+        inflight--;
+        return ok;
       });
   }
 
@@ -381,7 +410,7 @@
       openExtremeModal();
       return;
     }
-    setConfig("thermal_mode", m).then(function (ok) {
+    setConfig("thermal_mode", m, true).then(function (ok) {
       if (ok) toast("Performance mode set to " + modeName(m), "ok");
     });
   }
@@ -441,11 +470,12 @@
       toast("Device scan complete.", "ok");
       $("logBox").textContent = out || "";
       lastLog = out || "";
+      lastLogText = out || "";
     }).catch(function (e) {
       toast("Device scan failed: " + e.message, "error");
     }).then(function () {
       setBusy(false);
-      return refreshState();
+      return refreshState(true);
     });
   }
 
@@ -459,7 +489,7 @@
 
   function initEvents() {
     $("refreshBtn").addEventListener("click", function () {
-      refreshState().then(refreshLog).then(function () { toast("Status refreshed"); });
+      refreshState(true).then(refreshLog).then(function () { toast("Status refreshed"); });
     });
     $("rescanBtn").addEventListener("click", rescan);
     $("applyNowBtn").addEventListener("click", applyNow);
@@ -549,11 +579,16 @@
   function startPolling() {
     if (pollTimer) clearInterval(pollTimer);
     pollTimer = setInterval(function () {
-      if (busy || modalMode || document.hidden) return;
+      if (busy || inflight > 0 || statePending || modalMode || document.hidden) return;
       var ae = document.activeElement;
       if (ae && (ae.tagName === "INPUT" || ae.tagName === "TEXTAREA" || ae.tagName === "SELECT")) return;
       refreshState().catch(function () {});
     }, 5000);
+    document.addEventListener("visibilitychange", function () {
+      if (!document.hidden && hasBridge() && !busy && !inflight && !statePending && !modalMode) {
+        refreshState().catch(function () {});
+      }
+    });
   }
 
   function init() {
@@ -569,7 +604,7 @@
       return;
     }
     setBusy(true);
-    refreshState().then(function () {
+    refreshState(true).then(function () {
       setBusy(false);
       return refreshLog();
     }).catch(function (e) {

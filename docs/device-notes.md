@@ -95,6 +95,15 @@ v0.2.7 changes responding to these findings:
 
 See `docs/hyper-ai-comparison.md` for the archive analysis, compatibility findings on xaga, mechanisms adopted into HyperWing, and risky mechanisms deliberately left out.
 
+## WebUI responsiveness (v0.2.9)
+
+The WebUI/freeze investigation found two main causes of lag while changing options and scrolling to the activity log:
+
+- **Engine overhead:** every 5-second `ui-state` poll and every watcher tick ran `dumpsys power` (hundreds of milliseconds of binder work), and `ui-state` spawned ~70 `awk` processes plus `grep`/`sed`/`head`/`cat`/`tr` chains. Each setting change ran `config set` followed by a separate `ui-state` call. The watcher also spawned `dumpsys` plus foreground/package parsing pipelines every tick. v0.2.9 replaces these with a backlight sysfs screen-state fast path (with `dumpsys` fallback), a revision-backed in-shell config cache, and builtin-only state/probe/node/foreground parsing. Screen-off restore skips the backlight write while the panel is off so restoring stock cannot flip the backlight node back above 0 and look like a wake-up.
+- **WebUI layout/paint:** the log box wrapped very long telemetry lines inside a fixed-width area, the page used a fixed background gradient, the modal used `backdrop-filter: blur()`, and cards/mode cards had large shadows with an opacity transition while busy. v0.2.9 changes the log box to `white-space: pre` horizontal scroll with contained overscroll and removes/reduces those paint-heavy effects. State rendering and log updates are skipped when nothing changed, package chips are cached, and polling/saves are serialized and paused when hidden.
+
+The offline simulator tests cover the sysfs screen-state path, `ui-state` not invoking `dumpsys`, and the screen-off backlight restore behavior. On-device timing and the xaga panel backlight behavior during screen-off still need a final confirmation on the phone.
+
 ## History and boundaries
 
 - CoolWing v6 (`CWgsm`) was inspected and found unsafe to flash as-is (Qualcomm/OPPO hard-coded paths, third-party scripts, ad/promotion links, unsafe stubs). HyperWing does not include or execute any of its files.

@@ -10,7 +10,7 @@ MODDIR=$(CDPATH= cd -- "$SELF_DIR/.." 2>/dev/null && pwd)
 SELF="$SELF_DIR/$(basename -- "$0")"
 CFG_DIR="$MODDIR/config"
 ROOT=${HYPERWING_ROOT:-}
-VERSION="v0.2.8"
+VERSION="v0.2.9"
 
 if [ -n "${HYPERWING_STATE:-}" ]; then
   STATE=$HYPERWING_STATE
@@ -42,7 +42,8 @@ log() {
   ts=$(date '+%m-%d %H:%M:%S' 2>/dev/null)
   [ -n "$ts" ] || ts="-"
   printf '%s %s\n' "$ts" "$*" >> "$LOG" 2>/dev/null || true
-  kb=$(cfg_get log_rotate_kb 256 2>/dev/null)
+  cfg_load_cache
+  kb=$HWCFG_log_rotate_kb; [ "$kb" = "$HWCFG_UNSET" ] && kb=256
   is_uint "$kb" || kb=256
   size=$(wc -c < "$LOG" 2>/dev/null | tr -d ' ')
   is_uint "$size" || size=0
@@ -57,7 +58,13 @@ is_uint() {
 }
 is_bool() { case "${1:-}" in 0|1) return 0 ;; esac; return 1; }
 in_range() { is_uint "$1" && [ "$1" -ge "$2" ] && [ "$1" -le "$3" ]; }
-sanitize_line() { printf '%s' "${1:-}" | tr '\n\r' '  '; }
+sanitize_line() {
+  case "${1:-}" in
+    *'
+'*) printf '%s' "$1" | tr '\n\r' '  ' ;;
+    *) printf '%s' "${1:-}" ;;
+  esac
+}
 
 file_get_key() {
   [ -f "$1" ] || return 1
@@ -71,11 +78,137 @@ file_get_key() {
   ' "$1"
 }
 
+# Load both config files into shell variables with no external processes.
+# The cache reloads automatically when user.conf changes (cfg_rev counter).
+HWCFG_UNSET='__HW_UNSET__'
+cfg_clear_vars() {
+  HWCFG_enabled=$HWCFG_UNSET; HWCFG_thermal_mode=$HWCFG_UNSET; HWCFG_auto_detect=$HWCFG_UNSET
+  HWCFG_watch_interval=$HWCFG_UNSET; HWCFG_debounce_enter=$HWCFG_UNSET; HWCFG_debounce_exit=$HWCFG_UNSET
+  HWCFG_auto_discover=$HWCFG_UNSET; HWCFG_extra_packages=$HWCFG_UNSET; HWCFG_disabled_packages=$HWCFG_UNSET
+  HWCFG_screen_off_restore=$HWCFG_UNSET; HWCFG_strict_hold=$HWCFG_UNSET
+  HWCFG_game_mode_bgmi=$HWCFG_UNSET; HWCFG_game_mode_pubgm=$HWCFG_UNSET; HWCFG_game_mode_newstate=$HWCFG_UNSET
+  HWCFG_helper_gpu=$HWCFG_UNSET; HWCFG_helper_brightness=$HWCFG_UNSET; HWCFG_brightness_cap_pct=$HWCFG_UNSET
+  HWCFG_helper_charge=$HWCFG_UNSET; HWCFG_charge_limit_pct=$HWCFG_UNSET; HWCFG_charge_current_ma=$HWCFG_UNSET
+  HWCFG_extra_tweaks=$HWCFG_UNSET; HWCFG_io_read_ahead_kb=$HWCFG_UNSET; HWCFG_io_rq_affinity=$HWCFG_UNSET
+  HWCFG_schedutil_tune=$HWCFG_UNSET; HWCFG_schedutil_up_us=$HWCFG_UNSET; HWCFG_schedutil_down_us=$HWCFG_UNSET
+  HWCFG_notify=$HWCFG_UNSET; HWCFG_reassert=$HWCFG_UNSET; HWCFG_log_rotate_kb=$HWCFG_UNSET
+  HWCFG_sconfig_b=$HWCFG_UNSET; HWCFG_sconfig_b_fallback=$HWCFG_UNSET
+  HWCFG_sconfig_c=$HWCFG_UNSET; HWCFG_sconfig_c_fallback=$HWCFG_UNSET
+}
+
+cfg_load_cache() {
+  _crev=""
+  [ -f "$STATE/cfg_rev" ] && IFS= read -r _crev < "$STATE/cfg_rev" 2>/dev/null
+  _crev=${_crev%"${_crev##*[![:space:]]}"}
+  if [ "${HWCFG_LOADED:-0}" = 1 ] && [ "$_crev" = "${HWCFG_REV:-}" ]; then
+    return 0
+  fi
+  cfg_clear_vars
+  for _cf in "$CFG_DIR/hyperwing.conf" "$STATE/user.conf"; do
+    [ -f "$_cf" ] || continue
+    while IFS= read -r _line || [ -n "$_line" ]; do
+      _line=${_line#"${_line%%[![:space:]]*}"}
+      case "$_line" in ''|'#'*) continue ;; esac
+      case "$_line" in *=*) ;; *) continue ;; esac
+      _ck=${_line%%=*}; _cv=${_line#*=}
+      _cv=${_cv%"${_cv##*[![:space:]]}"}
+      case "$_ck" in
+        enabled) HWCFG_enabled=$_cv ;;
+        thermal_mode) HWCFG_thermal_mode=$_cv ;;
+        auto_detect) HWCFG_auto_detect=$_cv ;;
+        watch_interval) HWCFG_watch_interval=$_cv ;;
+        debounce_enter) HWCFG_debounce_enter=$_cv ;;
+        debounce_exit) HWCFG_debounce_exit=$_cv ;;
+        auto_discover) HWCFG_auto_discover=$_cv ;;
+        extra_packages) HWCFG_extra_packages=$_cv ;;
+        disabled_packages) HWCFG_disabled_packages=$_cv ;;
+        screen_off_restore) HWCFG_screen_off_restore=$_cv ;;
+        strict_hold) HWCFG_strict_hold=$_cv ;;
+        game_mode_bgmi) HWCFG_game_mode_bgmi=$_cv ;;
+        game_mode_pubgm) HWCFG_game_mode_pubgm=$_cv ;;
+        game_mode_newstate) HWCFG_game_mode_newstate=$_cv ;;
+        helper_gpu) HWCFG_helper_gpu=$_cv ;;
+        helper_brightness) HWCFG_helper_brightness=$_cv ;;
+        brightness_cap_pct) HWCFG_brightness_cap_pct=$_cv ;;
+        helper_charge) HWCFG_helper_charge=$_cv ;;
+        charge_limit_pct) HWCFG_charge_limit_pct=$_cv ;;
+        charge_current_ma) HWCFG_charge_current_ma=$_cv ;;
+        extra_tweaks) HWCFG_extra_tweaks=$_cv ;;
+        io_read_ahead_kb) HWCFG_io_read_ahead_kb=$_cv ;;
+        io_rq_affinity) HWCFG_io_rq_affinity=$_cv ;;
+        schedutil_tune) HWCFG_schedutil_tune=$_cv ;;
+        schedutil_up_us) HWCFG_schedutil_up_us=$_cv ;;
+        schedutil_down_us) HWCFG_schedutil_down_us=$_cv ;;
+        notify) HWCFG_notify=$_cv ;;
+        reassert) HWCFG_reassert=$_cv ;;
+        log_rotate_kb) HWCFG_log_rotate_kb=$_cv ;;
+        sconfig_b) HWCFG_sconfig_b=$_cv ;;
+        sconfig_b_fallback) HWCFG_sconfig_b_fallback=$_cv ;;
+        sconfig_c) HWCFG_sconfig_c=$_cv ;;
+        sconfig_c_fallback) HWCFG_sconfig_c_fallback=$_cv ;;
+      esac
+    done < "$_cf"
+  done
+  HWCFG_REV=$_crev
+  HWCFG_LOADED=1
+  return 0
+}
+
+cfg_bump_rev() {
+  _cr=0
+  [ -f "$STATE/cfg_rev" ] && IFS= read -r _cr < "$STATE/cfg_rev" 2>/dev/null
+  is_uint "$_cr" || _cr=0
+  printf '%s\n' $((_cr + 1)) > "$STATE/cfg_rev" 2>/dev/null || true
+}
+
+cfg_out() {
+  if [ "$1" = "$HWCFG_UNSET" ]; then printf '%s' "$2"; else printf '%s' "$1"; fi
+}
+
 cfg_get() {
-  _k=$1; _d=${2:-}; _v=$_d
-  if _tmpv=$(file_get_key "$CFG_DIR/hyperwing.conf" "$_k"); then _v=$_tmpv; fi
-  if _tmpu=$(file_get_key "$STATE/user.conf" "$_k"); then _v=$_tmpu; fi
-  printf '%s' "$_v"
+  _k=$1; _d=${2:-}
+  cfg_load_cache
+  case "$_k" in
+    enabled) cfg_out "$HWCFG_enabled" "$_d" ;;
+    thermal_mode) cfg_out "$HWCFG_thermal_mode" "$_d" ;;
+    auto_detect) cfg_out "$HWCFG_auto_detect" "$_d" ;;
+    watch_interval) cfg_out "$HWCFG_watch_interval" "$_d" ;;
+    debounce_enter) cfg_out "$HWCFG_debounce_enter" "$_d" ;;
+    debounce_exit) cfg_out "$HWCFG_debounce_exit" "$_d" ;;
+    auto_discover) cfg_out "$HWCFG_auto_discover" "$_d" ;;
+    extra_packages) cfg_out "$HWCFG_extra_packages" "$_d" ;;
+    disabled_packages) cfg_out "$HWCFG_disabled_packages" "$_d" ;;
+    screen_off_restore) cfg_out "$HWCFG_screen_off_restore" "$_d" ;;
+    strict_hold) cfg_out "$HWCFG_strict_hold" "$_d" ;;
+    game_mode_bgmi) cfg_out "$HWCFG_game_mode_bgmi" "$_d" ;;
+    game_mode_pubgm) cfg_out "$HWCFG_game_mode_pubgm" "$_d" ;;
+    game_mode_newstate) cfg_out "$HWCFG_game_mode_newstate" "$_d" ;;
+    helper_gpu) cfg_out "$HWCFG_helper_gpu" "$_d" ;;
+    helper_brightness) cfg_out "$HWCFG_helper_brightness" "$_d" ;;
+    brightness_cap_pct) cfg_out "$HWCFG_brightness_cap_pct" "$_d" ;;
+    helper_charge) cfg_out "$HWCFG_helper_charge" "$_d" ;;
+    charge_limit_pct) cfg_out "$HWCFG_charge_limit_pct" "$_d" ;;
+    charge_current_ma) cfg_out "$HWCFG_charge_current_ma" "$_d" ;;
+    extra_tweaks) cfg_out "$HWCFG_extra_tweaks" "$_d" ;;
+    io_read_ahead_kb) cfg_out "$HWCFG_io_read_ahead_kb" "$_d" ;;
+    io_rq_affinity) cfg_out "$HWCFG_io_rq_affinity" "$_d" ;;
+    schedutil_tune) cfg_out "$HWCFG_schedutil_tune" "$_d" ;;
+    schedutil_up_us) cfg_out "$HWCFG_schedutil_up_us" "$_d" ;;
+    schedutil_down_us) cfg_out "$HWCFG_schedutil_down_us" "$_d" ;;
+    notify) cfg_out "$HWCFG_notify" "$_d" ;;
+    reassert) cfg_out "$HWCFG_reassert" "$_d" ;;
+    log_rotate_kb) cfg_out "$HWCFG_log_rotate_kb" "$_d" ;;
+    sconfig_b) cfg_out "$HWCFG_sconfig_b" "$_d" ;;
+    sconfig_b_fallback) cfg_out "$HWCFG_sconfig_b_fallback" "$_d" ;;
+    sconfig_c) cfg_out "$HWCFG_sconfig_c" "$_d" ;;
+    sconfig_c_fallback) cfg_out "$HWCFG_sconfig_c_fallback" "$_d" ;;
+    game_mode_*)
+      _v=$_d
+      if _tmpv=$(file_get_key "$CFG_DIR/hyperwing.conf" "$_k"); then _v=$_tmpv; fi
+      if _tmpu=$(file_get_key "$STATE/user.conf" "$_k"); then _v=$_tmpu; fi
+      printf '%s' "$_v" ;;
+    *) printf '%s' "$_d" ;;
+  esac
 }
 
 validate_config() {
@@ -127,7 +260,11 @@ write_user_conf() {
   fi
   printf '%s=%s\n' "$key" "$val" >> "$tmp"
   chmod 600 "$tmp" 2>/dev/null || true
-  mv "$tmp" "$STATE/user.conf" 2>/dev/null
+  if mv "$tmp" "$STATE/user.conf" 2>/dev/null; then
+    cfg_bump_rev
+    return 0
+  fi
+  return 1
 }
 
 lock_acquire() {
@@ -157,17 +294,26 @@ lock_release() {
 }
 
 current_boot_id() {
-  _b=$(cat /proc/sys/kernel/random/boot_id 2>/dev/null | tr -d '\r\n')
+  _b=""
+  [ -r /proc/sys/kernel/random/boot_id ] && IFS= read -r _b < /proc/sys/kernel/random/boot_id 2>/dev/null
+  _b=${_b%"${_b##*[![:space:]]}"}
   [ -n "$_b" ] || _b="unknown"
   printf '%s' "$_b"
 }
 
 boot_sync() {
-  _cb=$(current_boot_id)
-  _sb=$(cat "$STATE/boot_id" 2>/dev/null | tr -d '\r\n')
+  _cb=""
+  [ -r /proc/sys/kernel/random/boot_id ] && IFS= read -r _cb < /proc/sys/kernel/random/boot_id 2>/dev/null
+  _cb=${_cb%"${_cb##*[![:space:]]}"}
+  [ -n "$_cb" ] || _cb="unknown"
+  _sb=""
+  [ -f "$STATE/boot_id" ] && IFS= read -r _sb < "$STATE/boot_id" 2>/dev/null
+  _sb=${_sb%"${_sb##*[![:space:]]}"}
   [ "$_cb" = "$_sb" ] && return 0
   lock_acquire || return 1
-  _sb=$(cat "$STATE/boot_id" 2>/dev/null | tr -d '\r\n')
+  _sb=""
+  [ -f "$STATE/boot_id" ] && IFS= read -r _sb < "$STATE/boot_id" 2>/dev/null
+  _sb=${_sb%"${_sb##*[![:space:]]}"}
   if [ "$_cb" != "$_sb" ]; then
     if [ -n "$_sb" ]; then
       rm -f "$SNAP" "$STATE/snapshot.failed" "$STATE/expected_sconfig" \
@@ -188,7 +334,23 @@ boot_sync() {
 
 read_node_first() {
   [ -e "$1" ] || return 1
-  head -n 1 "$1" 2>/dev/null | tr -d '\r' | sed 's/[[:space:]]*$//'
+  _rn=""
+  IFS= read -r _rn < "$1" 2>/dev/null || true
+  _rn=${_rn%"${_rn##*[![:space:]]}"}
+  printf '%s\n' "$_rn"
+}
+
+# Hot-path readers that set globals instead of using command substitution.
+read_node_var() {
+  _RN=""
+  if [ -e "$1" ]; then IFS= read -r _RN < "$1" 2>/dev/null || true; fi
+  _RN=${_RN%"${_RN##*[![:space:]]}"}
+}
+
+read_line_var() {
+  _RL=""
+  if [ -f "$1" ]; then IFS= read -r _RL < "$1" 2>/dev/null || true; fi
+  _RL=${_RL%"${_RL##*[![:space:]]}"}
 }
 
 snap_has() {
@@ -278,6 +440,12 @@ restore_snapshot() {
         max) case "$_p" in *scaling_max_freq) ;; *) continue ;; esac ;;
         other) case "$_p" in *scaling_min_freq|*scaling_max_freq) continue ;; esac ;;
       esac
+      # While the screen is off, restoring the panel backlight would turn the
+      # backlight node non-zero and look like the screen came back on. Android
+      # controls brightness again when the screen wakes, so skip that write.
+      if [ -n "${BACKLIGHT:-}" ] && [ "$_p" = "$BACKLIGHT" ] && [ "$(screen_is_on 2>/dev/null || echo 1)" = 0 ]; then
+        continue
+      fi
       restore_one_node "$_p" "$_v" || _fails=$((_fails + 1))
     done < "$SNAP"
   done
@@ -392,6 +560,7 @@ probe_device() {
 }
 
 load_device_env() {
+  PROBE_ROOT="__unset__"; PROBE_VERSION=""
   PATH_SCONFIG=""; GPU_FIX_OPP=""; GPU_OPP_TABLE=""; GPU_STACK_TABLE=""; GPU_STATUS=""; GPU_LIMIT_TABLE=""; GPU_DEVFREQ=""
   BACKLIGHT=""; BACKLIGHT_MAX=""; CHARGE_CURRENT=""; CHARGE_PAUSE=""
   CHARGE_PAUSE_MODE=""; BATTERY_CAPACITY=""; BATTERY_TEMP=""; BATTERY_STATUS=""
@@ -404,52 +573,59 @@ load_device_env() {
 }
 
 ensure_probe() {
-  _need=0
-  if [ ! -f "$STATE/device.env" ]; then
-    _need=1
-  elif ! grep -q "^PROBE_ROOT='" "$STATE/device.env" 2>/dev/null; then
-    _need=1
-  else
-    _stored=$(sed -n "s/^PROBE_ROOT='\\(.*\\)'$/\\1/p" "$STATE/device.env" 2>/dev/null | head -n 1)
-    [ "$_stored" = "$ROOT" ] || _need=1
-    _stored_ver=$(sed -n "s/^PROBE_VERSION='\\(.*\\)'$/\\1/p" "$STATE/device.env" 2>/dev/null | head -n 1)
-    [ "$_stored_ver" = "$VERSION" ] || _need=1
-  fi
-  if [ "$_need" = 1 ]; then
-    probe_device
-  fi
   load_device_env
+  if [ ! -f "$STATE/device.env" ] || [ "${PROBE_ROOT:-__unset__}" != "$ROOT" ] || [ "${PROBE_VERSION:-}" != "$VERSION" ]; then
+    probe_device
+    load_device_env
+  fi
 }
 
-# Extract a package name from an ActivityRecord/Window dump fragment.
+# Extract a package name from an ActivityRecord/Window dump fragment without
+# spawning grep/cut on every watcher tick.
 extract_pkg() {
-  printf '%s' "$1" | grep -oE '[A-Za-z0-9_]+(\.[A-Za-z0-9_]+)+/[^ }]+' 2>/dev/null | head -n 1 | cut -d/ -f1
+  local _ep_tk _ep_pkg
+  set -f
+  for _ep_tk in ${1:-}; do
+    case "$_ep_tk" in */*) ;; *) continue ;; esac
+    _ep_pkg=${_ep_tk%%/*}
+    case "$_ep_pkg" in ''|*[!A-Za-z0-9_.]*) continue ;; esac
+    case "$_ep_pkg" in *.*) set +f; printf '%s' "$_ep_pkg"; return 0 ;; esac
+  done
+  set +f
+  return 1
 }
 
 get_foreground_pkg() {
   _pkg=""
   if command -v cmd >/dev/null 2>&1; then
-    _line=$(cmd activity get-foreground-activity 2>/dev/null | head -n 1)
+    _line=$(cmd activity get-foreground-activity 2>/dev/null)
+    # Keep only the first line.
+    case "$_line" in
+      *'
+'*) _line=${_line%%'
+'*} ;;
+    esac
     _pkg=$(extract_pkg "$_line")
     if [ -z "$_pkg" ]; then
       _pkg=$(printf '%s' "$_line" | tr -d ' \r\n' | grep -E '^[A-Za-z0-9_]+(\.[A-Za-z0-9_]+)+$' | head -n 1)
     fi
-    [ -n "$_pkg" ] && { printf '%s' "$_pkg"; return 0; }
+    [ -n "$_pkg" ] && { FG_PKG=$_pkg; printf '%s' "$_pkg"; return 0; }
   fi
   if command -v dumpsys >/dev/null 2>&1; then
     _line=$(dumpsys activity activities 2>/dev/null | grep -m 1 -E 'topResumedActivity|mResumedActivity|ResumedActivity' | head -n 1)
     _pkg=$(extract_pkg "$_line")
-    [ -n "$_pkg" ] && { printf '%s' "$_pkg"; return 0; }
+    [ -n "$_pkg" ] && { FG_PKG=$_pkg; printf '%s' "$_pkg"; return 0; }
     _line=$(dumpsys window displays 2>/dev/null | grep -m 1 -E 'mCurrentFocus|mFocusedApp' | head -n 1)
     if [ -z "$_line" ]; then
       _line=$(dumpsys window 2>/dev/null | grep -m 1 -E 'mCurrentFocus|mFocusedApp' | head -n 1)
     fi
     _pkg=$(extract_pkg "$_line")
-    [ -n "$_pkg" ] && { printf '%s' "$_pkg"; return 0; }
+    [ -n "$_pkg" ] && { FG_PKG=$_pkg; printf '%s' "$_pkg"; return 0; }
     _line=$(dumpsys activity top 2>/dev/null | grep -m 1 -E '^[[:space:]]*ACTIVITY ' | head -n 1)
     _pkg=$(extract_pkg "$_line")
-    [ -n "$_pkg" ] && { printf '%s' "$_pkg"; return 0; }
+    [ -n "$_pkg" ] && { FG_PKG=$_pkg; printf '%s' "$_pkg"; return 0; }
   fi
+  FG_PKG=""
   return 1
 }
 
@@ -494,19 +670,39 @@ refresh_game_packages() {
 is_game_pkg() {
   _pkg=${1:-}
   [ -n "$_pkg" ] || return 1
-  for _d in $(cfg_get disabled_packages "" | tr ', ' '\n\n'); do
-    [ "$_d" = "$_pkg" ] && return 1
+  cfg_load_cache
+  _ig_dis=$HWCFG_disabled_packages; [ "$_ig_dis" = "$HWCFG_UNSET" ] && _ig_dis=""
+  _ig_oldifs=$IFS; IFS=' ,'
+  for _d in $_ig_dis; do
+    [ "$_d" = "$_pkg" ] && { IFS=$_ig_oldifs; return 1; }
   done
-  _list=$(cat "$STATE/game_packages" 2>/dev/null)
-  if [ -z "$_list" ] && [ -f "$CFG_DIR/games.conf" ]; then
-    _list=$(awk -F: '!/^[ \t]*#/ && NF >= 2 { print $2 }' "$CFG_DIR/games.conf" 2>/dev/null)
+  IFS=$_ig_oldifs
+  _ig_list=""
+  if [ -f "$STATE/game_packages" ]; then
+    while IFS= read -r _ig_p || [ -n "$_ig_p" ]; do
+      [ -n "$_ig_p" ] && _ig_list="$_ig_list $_ig_p"
+    done < "$STATE/game_packages"
   fi
-  for _p in $_list; do
+  if [ -z "${_ig_list# }" ] && [ -f "$CFG_DIR/games.conf" ]; then
+    while IFS= read -r _ig_line || [ -n "$_ig_line" ]; do
+      _ig_line=${_ig_line#"${_ig_line%%[![:space:]]*}"}
+      case "$_ig_line" in ''|'#'*) continue ;; esac
+      case "$_ig_line" in *:*) ;; *) continue ;; esac
+      _ig_rest=${_ig_line#*:}
+      for _ig_p in $_ig_rest; do
+        _ig_p=${_ig_p%,}
+        _ig_list="$_ig_list $_ig_p"
+      done
+    done < "$CFG_DIR/games.conf"
+  fi
+  for _p in $_ig_list; do
     [ "$_p" = "$_pkg" ] && return 0
   done
-  if [ "$(cfg_get auto_discover 1)" = 1 ]; then
-    _low=$(printf '%s' "$_pkg" | tr 'A-Z' 'a-z')
-    case "$_low" in *pubg*|*bgmi*|*battlegrounds*) return 0 ;; esac
+  _ig_ad=$HWCFG_auto_discover; [ "$_ig_ad" = "$HWCFG_UNSET" ] && _ig_ad=1
+  if [ "$_ig_ad" = 1 ]; then
+    case "$_pkg" in
+      *[Pp][Uu][Bb][Gg]*|*[Bb][Gg][Mm][Ii]*|*[Bb][Aa][Tt][Tt][Ll][Ee][Gg][Rr][Oo][Uu][Nn][Dd][Ss]*) return 0 ;;
+    esac
   fi
   return 1
 }
@@ -515,24 +711,30 @@ is_game_pkg() {
 mode_key_get() {
   _mode=$1; _key=$2; _def=${3:-}
   _f="$CFG_DIR/profiles.conf"
+  MODE_KEY_VAL=$_def
   [ -f "$_f" ] || { printf '%s' "$_def"; return 0; }
-  _val=$(awk -v sec="[mode_$_mode]" -v key="$_key" -v def="$_def" '
-    /^[ \t]*#/ { next }
-    /^[ \t]*\[/ {
-      line=$0; sub(/^[ \t]+/, "", line); sub(/[ \t]+$/, "", line)
-      insec = (line == sec); next
-    }
-    insec {
-      line=$0; sub(/^[ \t]+/, "", line)
-      if (index(line, key "=") == 1) {
-        val=substr(line, length(key)+2)
-        sub(/^[ \t]+/, "", val); sub(/[ \t]+$/, "", val)
-        found=1
-      }
-    }
-    END { if (found) print val; else print def }
-  ' "$_f")
-  printf '%s' "$_val"
+  _in=0; _found=0; _val=""
+  while IFS= read -r _line || [ -n "$_line" ]; do
+    _line=${_line#"${_line%%[![:space:]]*}"}
+    case "$_line" in ''|'#'*) continue ;; esac
+    case "$_line" in
+      '['*']')
+        _sec=${_line%]}; _sec=${_sec#\[}
+        _sec=${_sec%"${_sec##*[![:space:]]}"}
+        if [ "$_sec" = "mode_$_mode" ]; then _in=1; else _in=0; fi
+        continue ;;
+    esac
+    [ "$_in" = 1 ] || continue
+    case "$_line" in
+      "$_key"=*)
+        _val=${_line#"$_key"=}
+        _val=${_val#"${_val%%[![:space:]]*}"}
+        _val=${_val%"${_val##*[![:space:]]}"}
+        _found=1 ;;
+    esac
+  done < "$_f"
+  if [ "$_found" = 1 ]; then MODE_KEY_VAL=$_val; fi
+  printf '%s' "$MODE_KEY_VAL"
 }
 
 game_profile_name() {
@@ -589,7 +791,8 @@ effective_mode_for_pkg() {
 # auto = strict hold only for Mode C, 1 = always while gaming, 0 = off.
 strict_hold_enabled_for_mode() {
   local mode=$1 v
-  v=$(cfg_get strict_hold auto)
+  cfg_load_cache
+  v=$HWCFG_strict_hold; [ "$v" = "$HWCFG_UNSET" ] && v=auto
   case "$v" in
     1) return 0 ;;
     0) return 1 ;;
@@ -635,16 +838,24 @@ compute_profile_targets() {
 # 1 = screen awake, 0 = screen off/asleep; assumes awake if it cannot tell.
 screen_is_on() {
   local out state
+  SCREEN_ON=1
+  # Fast path: Android drops the panel backlight node to 0 when the screen is
+  # off. Avoid dumpsys (hundreds of ms) on every watcher tick and UI refresh.
+  if [ -n "${BACKLIGHT:-}" ] && [ -e "$BACKLIGHT" ]; then
+    IFS= read -r state < "$BACKLIGHT" 2>/dev/null || true
+    state=${state%"${state##*[![:space:]]}"}
+    if is_uint "$state"; then
+      if [ "$state" -gt 0 ]; then SCREEN_ON=1; else SCREEN_ON=0; fi
+      printf '%s' "$SCREEN_ON"
+      return 0
+    fi
+  fi
   if command -v dumpsys >/dev/null 2>&1; then
     out=$(dumpsys power 2>/dev/null | grep -m 1 -E 'mWakefulness=|Display Power: state=' | head -n 1)
     case "$out" in
-      *mWakefulness=Awake*|*Display\ Power:\ state=ON*) printf '1'; return 0 ;;
-      *mWakefulness=*|*Display\ Power:\ state=OFF*) printf '0'; return 0 ;;
+      *mWakefulness=Awake*|*Display\ Power:\ state=ON*) SCREEN_ON=1; printf '1'; return 0 ;;
+      *mWakefulness=*|*Display\ Power:\ state=OFF*) SCREEN_ON=0; printf '0'; return 0 ;;
     esac
-  fi
-  if [ -n "${BACKLIGHT:-}" ] && [ -e "$BACKLIGHT" ]; then
-    state=$(read_node_first "$BACKLIGHT" 2>/dev/null)
-    is_uint "$state" && [ "$state" -gt 0 ] && { printf '1'; return 0; }
   fi
   printf '1'
 }
@@ -1303,6 +1514,7 @@ cmd_config() {
       ensure_probe
       lock_acquire || return 1
       rm -f "$STATE/user.conf"
+      cfg_bump_rev
       if [ "$(cat "$STATE/active" 2>/dev/null)" = game ]; then
         restore_normal_locked --quiet
       fi
@@ -1419,63 +1631,165 @@ cmd_ui_state() {
   boot_sync >/dev/null 2>&1 || true
   ensure_probe
   [ -f "$STATE/game_packages" ] || refresh_game_packages
+  cfg_load_cache
   _u() {
-    _val=$(sanitize_line "$2")
+    _val=${2:-}
+    case "$_val" in
+      *'
+'*) _val=$(printf '%s' "$_val" | tr '\n\r' '  ') ;;
+    esac
     [ -n "$_val" ] || _val="-"
     printf '%s=%s\n' "$1" "$_val"
   }
-  _u version "$VERSION"
-  _u enabled "$(cfg_get enabled 1)"
-  _u thermal_mode "$(cfg_get thermal_mode B)"
-  _u auto_detect "$(cfg_get auto_detect 1)"
-  _u helper_gpu "$(cfg_get helper_gpu 1)"
-  _u helper_brightness "$(cfg_get helper_brightness 0)"
-  _u brightness_cap_pct "$(cfg_get brightness_cap_pct 70)"
-  _u helper_charge "$(cfg_get helper_charge 0)"
-  _u charge_limit_pct "$(cfg_get charge_limit_pct 80)"
-  _u charge_current_ma "$(cfg_get charge_current_ma 1500)"
-  _u extra_tweaks "$(cfg_get extra_tweaks 0)"
-  _u schedutil_tune "$(cfg_get schedutil_tune 1)"
-  _u notify "$(cfg_get notify 1)"
-  _u auto_discover "$(cfg_get auto_discover 1)"
-  _u strict_hold "$(cfg_get strict_hold auto)"
-  _u screen_off_restore "$(cfg_get screen_off_restore 1)"
-  _u game_mode_bgmi "$(cfg_get game_mode_bgmi default)"
-  _u game_mode_pubgm "$(cfg_get game_mode_pubgm default)"
-  _u game_mode_newstate "$(cfg_get game_mode_newstate default)"
-  _u active "$(cat "$STATE/active" 2>/dev/null || echo normal)"
-  _u active_pkg "$(cat "$STATE/active_pkg" 2>/dev/null || echo -)"
-  _u active_mode "$(cat "$STATE/active_mode" 2>/dev/null || echo -)"
-  _u active_profile "$(cat "$STATE/active_profile" 2>/dev/null || echo -)"
-  _u manual "$(cat "$STATE/manual" 2>/dev/null || echo 0)"
-  _u dirty "$( [ -f "$STATE/dirty" ] && echo 1 || echo 0)"
-  _u current_fg "$(cat "$STATE/current_fg" 2>/dev/null || echo -)"
-  _u mode_label "$(mode_key_get "$(cfg_get thermal_mode B)" label "")"
-  _u mode_desc "$(mode_key_get "$(cfg_get thermal_mode B)" description "")"
-  _pid=$(cat "$STATE/watcher.pid" 2>/dev/null)
-  if [ -n "$_pid" ] && kill -0 "$_pid" 2>/dev/null; then
-    _u daemon running; _u daemon_pid "$_pid"
-  else
-    _u daemon stopped; _u daemon_pid "-"
+
+  _mode=$HWCFG_thermal_mode; [ "$_mode" = "$HWCFG_UNSET" ] && _mode=B
+  _enabled=$HWCFG_enabled; [ "$_enabled" = "$HWCFG_UNSET" ] && _enabled=1
+  _auto_detect=$HWCFG_auto_detect; [ "$_auto_detect" = "$HWCFG_UNSET" ] && _auto_detect=1
+  _helper_gpu=$HWCFG_helper_gpu; [ "$_helper_gpu" = "$HWCFG_UNSET" ] && _helper_gpu=1
+  _helper_brightness=$HWCFG_helper_brightness; [ "$_helper_brightness" = "$HWCFG_UNSET" ] && _helper_brightness=0
+  _brightness_cap_pct=$HWCFG_brightness_cap_pct; [ "$_brightness_cap_pct" = "$HWCFG_UNSET" ] && _brightness_cap_pct=70
+  _helper_charge=$HWCFG_helper_charge; [ "$_helper_charge" = "$HWCFG_UNSET" ] && _helper_charge=0
+  _charge_limit_pct=$HWCFG_charge_limit_pct; [ "$_charge_limit_pct" = "$HWCFG_UNSET" ] && _charge_limit_pct=80
+  _charge_current_ma=$HWCFG_charge_current_ma; [ "$_charge_current_ma" = "$HWCFG_UNSET" ] && _charge_current_ma=1500
+  _extra_tweaks=$HWCFG_extra_tweaks; [ "$_extra_tweaks" = "$HWCFG_UNSET" ] && _extra_tweaks=0
+  _schedutil_tune=$HWCFG_schedutil_tune; [ "$_schedutil_tune" = "$HWCFG_UNSET" ] && _schedutil_tune=1
+  _notify=$HWCFG_notify; [ "$_notify" = "$HWCFG_UNSET" ] && _notify=1
+  _auto_discover=$HWCFG_auto_discover; [ "$_auto_discover" = "$HWCFG_UNSET" ] && _auto_discover=1
+  _strict_hold=$HWCFG_strict_hold; [ "$_strict_hold" = "$HWCFG_UNSET" ] && _strict_hold=auto
+  _screen_off_restore=$HWCFG_screen_off_restore; [ "$_screen_off_restore" = "$HWCFG_UNSET" ] && _screen_off_restore=1
+  _game_mode_bgmi=$HWCFG_game_mode_bgmi; [ "$_game_mode_bgmi" = "$HWCFG_UNSET" ] && _game_mode_bgmi=default
+  _game_mode_pubgm=$HWCFG_game_mode_pubgm; [ "$_game_mode_pubgm" = "$HWCFG_UNSET" ] && _game_mode_pubgm=default
+  _game_mode_newstate=$HWCFG_game_mode_newstate; [ "$_game_mode_newstate" = "$HWCFG_UNSET" ] && _game_mode_newstate=default
+
+  _active=normal
+  if [ -f "$STATE/active" ]; then IFS= read -r _active < "$STATE/active" 2>/dev/null || true; fi
+  [ -n "$_active" ] || _active=normal
+  _active_pkg="-"
+  if [ -f "$STATE/active_pkg" ]; then IFS= read -r _active_pkg < "$STATE/active_pkg" 2>/dev/null || true; fi
+  [ -n "$_active_pkg" ] || _active_pkg="-"
+  _active_mode="-"
+  if [ -f "$STATE/active_mode" ]; then IFS= read -r _active_mode < "$STATE/active_mode" 2>/dev/null || true; fi
+  [ -n "$_active_mode" ] || _active_mode="-"
+  _active_profile="-"
+  if [ -f "$STATE/active_profile" ]; then IFS= read -r _active_profile < "$STATE/active_profile" 2>/dev/null || true; fi
+  [ -n "$_active_profile" ] || _active_profile="-"
+  _manual=0
+  if [ -f "$STATE/manual" ]; then IFS= read -r _manual < "$STATE/manual" 2>/dev/null || true; fi
+  [ -n "$_manual" ] || _manual=0
+  _current_fg="-"
+  if [ -f "$STATE/current_fg" ]; then IFS= read -r _current_fg < "$STATE/current_fg" 2>/dev/null || true; fi
+  [ -n "$_current_fg" ] || _current_fg="-"
+  _expected_sconfig="-"
+  if [ -f "$STATE/expected_sconfig" ]; then IFS= read -r _expected_sconfig < "$STATE/expected_sconfig" 2>/dev/null || true; fi
+  [ -n "$_expected_sconfig" ] || _expected_sconfig="-"
+
+  _pkgs=""
+  if [ -f "$STATE/game_packages" ]; then
+    while IFS= read -r _pl || [ -n "$_pl" ]; do
+      [ -n "$_pl" ] || continue
+      _pkgs="${_pkgs:+$_pkgs }$_pl"
+    done < "$STATE/game_packages"
   fi
-  _u game_packages "$(cat "$STATE/game_packages" 2>/dev/null | tr '\n' ' ')"
-  _u installed_games "$(cat "$STATE/installed_games" 2>/dev/null | tr '\n' ' ')"
+  _installed=""
+  if [ -f "$STATE/installed_games" ]; then
+    while IFS= read -r _il || [ -n "$_il" ]; do
+      [ -n "$_il" ] || continue
+      _installed="${_installed:+$_installed }$_il"
+    done < "$STATE/installed_games"
+  fi
+
+  mode_key_get "$_mode" label "" >/dev/null; _mode_label=$MODE_KEY_VAL
+  mode_key_get "$_mode" description "" >/dev/null; _mode_desc=$MODE_KEY_VAL
+
+  _daemon=stopped; _daemon_pid="-"
+  if [ -f "$STATE/watcher.pid" ]; then
+    IFS= read -r _pid < "$STATE/watcher.pid" 2>/dev/null || _pid=""
+    if [ -n "$_pid" ] && kill -0 "$_pid" 2>/dev/null; then
+      _daemon=running; _daemon_pid=$_pid
+    fi
+  fi
+
+  _sconfig_current="-"
+  if [ -n "${PATH_SCONFIG:-}" ] && [ -e "$PATH_SCONFIG" ]; then
+    IFS= read -r _sconfig_current < "$PATH_SCONFIG" 2>/dev/null || true
+    _sconfig_current=${_sconfig_current%"${_sconfig_current##*[![:space:]]}"}
+    [ -n "$_sconfig_current" ] || _sconfig_current="-"
+  fi
+  _gpu_lock="-"
+  if [ -n "${GPU_FIX_OPP:-}" ] && [ -e "$GPU_FIX_OPP" ]; then
+    IFS= read -r _gpu_lock < "$GPU_FIX_OPP" 2>/dev/null || true
+    _gpu_lock=${_gpu_lock%"${_gpu_lock##*[![:space:]]}"}
+    [ -n "$_gpu_lock" ] || _gpu_lock="-"
+  fi
+  _guard=off; [ -f "$STATE/hold_guard" ] && _guard=active
+  _dirty=0; [ -f "$STATE/dirty" ] && _dirty=1
+  _bl=0; [ -n "${BACKLIGHT:-}" ] && [ -e "$BACKLIGHT" ] && _bl=1
+  _cc=0; [ -n "${CHARGE_CURRENT:-}" ] && [ -e "$CHARGE_CURRENT" ] && _cc=1
+  _cp=0; [ -n "${CHARGE_PAUSE:-}" ] && [ -e "$CHARGE_PAUSE" ] && _cp=1
+  _screen_on=1
+  screen_is_on >/dev/null 2>&1 || SCREEN_ON=1
+  _screen_on=$SCREEN_ON
+  _cap="-"
+  if [ -n "${BATTERY_CAPACITY:-}" ] && [ -e "$BATTERY_CAPACITY" ]; then
+    IFS= read -r _cap < "$BATTERY_CAPACITY" 2>/dev/null || true
+    _cap=${_cap%"${_cap##*[![:space:]]}"}
+    [ -n "$_cap" ] || _cap="-"
+  fi
+  _btemp="-"
+  if [ -n "${BATTERY_TEMP:-}" ] && [ -e "$BATTERY_TEMP" ]; then
+    IFS= read -r _btemp < "$BATTERY_TEMP" 2>/dev/null || true
+    _btemp=${_btemp%"${_btemp##*[![:space:]]}"}
+    [ -n "$_btemp" ] || _btemp="-"
+  fi
+
+  _u version "$VERSION"
+  _u enabled "$_enabled"
+  _u thermal_mode "$_mode"
+  _u auto_detect "$_auto_detect"
+  _u helper_gpu "$_helper_gpu"
+  _u helper_brightness "$_helper_brightness"
+  _u brightness_cap_pct "$_brightness_cap_pct"
+  _u helper_charge "$_helper_charge"
+  _u charge_limit_pct "$_charge_limit_pct"
+  _u charge_current_ma "$_charge_current_ma"
+  _u extra_tweaks "$_extra_tweaks"
+  _u schedutil_tune "$_schedutil_tune"
+  _u notify "$_notify"
+  _u auto_discover "$_auto_discover"
+  _u strict_hold "$_strict_hold"
+  _u screen_off_restore "$_screen_off_restore"
+  _u game_mode_bgmi "$_game_mode_bgmi"
+  _u game_mode_pubgm "$_game_mode_pubgm"
+  _u game_mode_newstate "$_game_mode_newstate"
+  _u active "$_active"
+  _u active_pkg "$_active_pkg"
+  _u active_mode "$_active_mode"
+  _u active_profile "$_active_profile"
+  _u manual "$_manual"
+  _u dirty "$_dirty"
+  _u current_fg "$_current_fg"
+  _u mode_label "$_mode_label"
+  _u mode_desc "$_mode_desc"
+  _u daemon "$_daemon"
+  _u daemon_pid "$_daemon_pid"
+  _u game_packages "$_pkgs"
+  _u installed_games "$_installed"
   _u sconfig_path "${PATH_SCONFIG:--}"
-  _u sconfig_current "$( [ -n "${PATH_SCONFIG:-}" ] && read_node_first "$PATH_SCONFIG" 2>/dev/null || echo -)"
-  _u expected_sconfig "$(cat "$STATE/expected_sconfig" 2>/dev/null || echo -)"
+  _u sconfig_current "$_sconfig_current"
+  _u expected_sconfig "$_expected_sconfig"
   _u gpu_backend "${GPU_BACKEND:-none}"
-  _u gpu_lock "$( [ -n "${GPU_FIX_OPP:-}" ] && cat "$GPU_FIX_OPP" 2>/dev/null | tr '\n' ' ' || echo -)"
-  _u guard "$( [ -f "$STATE/hold_guard" ] && echo active || echo off)"
-  _u backlight_available "$( [ -n "${BACKLIGHT:-}" ] && [ -e "$BACKLIGHT" ] && echo 1 || echo 0)"
-  _u charge_current_available "$( [ -n "${CHARGE_CURRENT:-}" ] && [ -e "$CHARGE_CURRENT" ] && echo 1 || echo 0)"
-  _u charge_pause_available "$( [ -n "${CHARGE_PAUSE:-}" ] && [ -e "$CHARGE_PAUSE" ] && echo 1 || echo 0)"
-  _u screen_on "$(screen_is_on 2>/dev/null || echo 1)"
+  _u gpu_lock "$_gpu_lock"
+  _u guard "$_guard"
+  _u backlight_available "$_bl"
+  _u charge_current_available "$_cc"
+  _u charge_pause_available "$_cp"
+  _u screen_on "$_screen_on"
   _u model "${MODEL:--}"
   _u device "${DEVICE:--}"
   _u android "${ANDROID:--}"
   _u kernel "${KERNEL:--}"
-  _u battery_capacity "$( [ -n "${BATTERY_CAPACITY:-}" ] && read_node_first "$BATTERY_CAPACITY" 2>/dev/null || echo -)"
-  _u battery_temp "$( [ -n "${BATTERY_TEMP:-}" ] && read_node_first "$BATTERY_TEMP" 2>/dev/null || echo -)"
+  _u battery_capacity "$_cap"
+  _u battery_temp "$_btemp"
   _u root "$ROOT"
   _u state_dir "$STATE"
 }
@@ -1651,11 +1965,17 @@ cmd_watch() {
   retry_tick=0
   while [ "$WATCH_STOP" = 0 ]; do
     [ -f "$STATE/stop" ] && break
-    enabled=$(cfg_get enabled 1)
-    manual=$(cat "$STATE/manual" 2>/dev/null || echo 0)
-    auto=$(cfg_get auto_detect 1)
-    interval=$(cfg_get watch_interval 2); is_uint "$interval" || interval=2
-    active=$(cat "$STATE/active" 2>/dev/null || echo normal)
+    cfg_load_cache
+    enabled=$HWCFG_enabled; [ "$enabled" = "$HWCFG_UNSET" ] && enabled=1
+    auto=$HWCFG_auto_detect; [ "$auto" = "$HWCFG_UNSET" ] && auto=1
+    interval=$HWCFG_watch_interval; [ "$interval" = "$HWCFG_UNSET" ] && interval=2; is_uint "$interval" || interval=2
+    screen_restore=$HWCFG_screen_off_restore; [ "$screen_restore" = "$HWCFG_UNSET" ] && screen_restore=1
+    de=$HWCFG_debounce_enter; [ "$de" = "$HWCFG_UNSET" ] && de=1; is_uint "$de" || de=1
+    dx=$HWCFG_debounce_exit; [ "$dx" = "$HWCFG_UNSET" ] && dx=2; is_uint "$dx" || dx=2
+    selected=$HWCFG_thermal_mode; [ "$selected" = "$HWCFG_UNSET" ] && selected=B
+    reassert=$HWCFG_reassert; [ "$reassert" = "$HWCFG_UNSET" ] && reassert=1
+    read_line_var "$STATE/manual"; manual=$_RL; [ -n "$manual" ] || manual=0
+    read_line_var "$STATE/active"; active=$_RL; [ -n "$active" ] || active=normal
 
     # Retry a previously failed restore occasionally (e.g. node temporarily busy).
     if [ "$active" != game ] && [ -f "$STATE/dirty" ]; then
@@ -1683,35 +2003,38 @@ cmd_watch() {
         lock_acquire && { restore_normal_locked --quiet; lock_release; }
       fi
     elif [ "$manual" != 1 ]; then
-      fg=$(get_foreground_pkg 2>/dev/null || true)
-      printf '%s\n' "$fg" > "$STATE/current_fg.tmp.$$" 2>/dev/null && mv "$STATE/current_fg.tmp.$$" "$STATE/current_fg" 2>/dev/null
-      screen_on=1
-      if [ "$(cfg_get screen_off_restore 1)" = 1 ]; then
-        screen_on=$(screen_is_on 2>/dev/null || echo 1)
+      get_foreground_pkg >/dev/null 2>&1; fg=$FG_PKG
+      read_line_var "$STATE/current_fg"; _prev_fg=$_RL
+      if [ "$fg" != "$_prev_fg" ]; then
+        printf '%s\n' "$fg" > "$STATE/current_fg.tmp.$$" 2>/dev/null && mv "$STATE/current_fg.tmp.$$" "$STATE/current_fg" 2>/dev/null
       fi
-      active=$(cat "$STATE/active" 2>/dev/null || echo normal)
+      screen_on=1
+      if [ "$screen_restore" = 1 ]; then
+        screen_is_on >/dev/null 2>&1 || SCREEN_ON=1
+        screen_on=$SCREEN_ON
+      fi
+      read_line_var "$STATE/active"; active=$_RL; [ -n "$active" ] || active=normal
 
       if [ "$screen_on" = 1 ] && is_game_pkg "$fg"; then
         exit_count=0
         enter_count=$((enter_count + 1))
-        de=$(cfg_get debounce_enter 1); is_uint "$de" || de=1
         if [ "$enter_count" -ge "$de" ]; then
-          selected=$(cfg_get thermal_mode B)
           eff_mode=$(effective_mode_for_pkg "$fg" "$selected")
-          apkg=$(cat "$STATE/active_pkg" 2>/dev/null || true)
-          amode=$(cat "$STATE/active_mode" 2>/dev/null || true)
+          read_line_var "$STATE/active_pkg"; apkg=$_RL
+          read_line_var "$STATE/active_mode"; amode=$_RL
           if [ "$active" != game ] || [ "$apkg" != "$fg" ] || [ "$amode" != "$eff_mode" ]; then
             if lock_acquire; then
               # Re-read under the lock so a concurrent config change does not
               # trigger a redundant second apply.
-              active=$(cat "$STATE/active" 2>/dev/null || echo normal)
-              manual=$(cat "$STATE/manual" 2>/dev/null || echo 0)
-              auto=$(cfg_get auto_detect 1)
-              enabled=$(cfg_get enabled 1)
-              selected=$(cfg_get thermal_mode B)
+              cfg_load_cache
+              read_line_var "$STATE/active"; active=$_RL; [ -n "$active" ] || active=normal
+              read_line_var "$STATE/manual"; manual=$_RL; [ -n "$manual" ] || manual=0
+              auto=$HWCFG_auto_detect; [ "$auto" = "$HWCFG_UNSET" ] && auto=1
+              enabled=$HWCFG_enabled; [ "$enabled" = "$HWCFG_UNSET" ] && enabled=1
+              selected=$HWCFG_thermal_mode; [ "$selected" = "$HWCFG_UNSET" ] && selected=B
               eff_mode=$(effective_mode_for_pkg "$fg" "$selected")
-              apkg=$(cat "$STATE/active_pkg" 2>/dev/null || true)
-              amode=$(cat "$STATE/active_mode" 2>/dev/null || true)
+              read_line_var "$STATE/active_pkg"; apkg=$_RL
+              read_line_var "$STATE/active_mode"; amode=$_RL
               if [ "$enabled" = 1 ] && [ "$auto" = 1 ] && [ "$manual" != 1 ] && { [ "$active" != game ] || [ "$apkg" != "$fg" ] || [ "$amode" != "$eff_mode" ]; }; then
                 apply_game_locked "$selected" "$fg" 0
               fi
@@ -1723,12 +2046,13 @@ cmd_watch() {
         enter_count=0
         if [ "$active" = game ]; then
           exit_count=$((exit_count + 1))
-          dx=$(cfg_get debounce_exit 2); is_uint "$dx" || dx=2
           if [ "$exit_count" -ge "$dx" ]; then
             if lock_acquire; then
-              manual=$(cat "$STATE/manual" 2>/dev/null || echo 0)
-              enabled=$(cfg_get enabled 1)
-              if [ "$enabled" = 1 ] && [ "$manual" != 1 ] && [ "$(cat "$STATE/active" 2>/dev/null)" = game ]; then
+              cfg_load_cache
+              read_line_var "$STATE/manual"; manual=$_RL; [ -n "$manual" ] || manual=0
+              enabled=$HWCFG_enabled; [ "$enabled" = "$HWCFG_UNSET" ] && enabled=1
+              read_line_var "$STATE/active"; _act_now=$_RL
+              if [ "$enabled" = 1 ] && [ "$manual" != 1 ] && [ "$_act_now" = game ]; then
                 if [ "$screen_on" != 1 ]; then
                   restore_normal_locked --quiet
                 else
@@ -1745,17 +2069,20 @@ cmd_watch() {
       fi
     fi
 
-    active=$(cat "$STATE/active" 2>/dev/null || echo normal)
+    read_line_var "$STATE/active"; active=$_RL; [ -n "$active" ] || active=normal
     if [ "$active" = game ] && [ "$enabled" = 1 ]; then
-      mode=$(cat "$STATE/active_mode" 2>/dev/null)
+      cfg_load_cache
+      reassert=$HWCFG_reassert; [ "$reassert" = "$HWCFG_UNSET" ] && reassert=1
+      read_line_var "$STATE/active_mode"; mode=$_RL
       # Re-assert sconfig if vendor thermal service overwrote it during gaming.
       # While the heat guard is active, sconfig must stay at vendor normal (0).
-      if [ "$(cfg_get reassert 1)" = 1 ] && [ ! -f "$STATE/hold_guard" ] && [ -f "$STATE/expected_sconfig" ] && [ -n "${PATH_SCONFIG:-}" ] && [ -e "$PATH_SCONFIG" ]; then
-        expected=$(cat "$STATE/expected_sconfig" 2>/dev/null)
-        cur=$(read_node_first "$PATH_SCONFIG" 2>/dev/null)
+      if [ "$reassert" = 1 ] && [ ! -f "$STATE/hold_guard" ] && [ -f "$STATE/expected_sconfig" ] && [ -n "${PATH_SCONFIG:-}" ] && [ -e "$PATH_SCONFIG" ]; then
+        read_line_var "$STATE/expected_sconfig"; expected=$_RL
+        read_node_var "$PATH_SCONFIG"; cur=$_RN
         if [ -n "$expected" ] && [ "$cur" != "$expected" ]; then
           if lock_acquire; then
-            if [ "$(cat "$STATE/active" 2>/dev/null)" = game ]; then
+            read_line_var "$STATE/active"; _act_now=$_RL
+            if [ "$_act_now" = game ]; then
               write_node "$PATH_SCONFIG" "$expected" >/dev/null 2>&1 && log "sconfig drift corrected to $expected (was $cur)"
             fi
             lock_release
@@ -1765,13 +2092,14 @@ cmd_watch() {
       # Heat guard + optional strict hold: release forced limits when genuinely
       # hot, otherwise re-assert CPU bounds, schedutil and GPU lock.
       if lock_acquire; then
-        if [ "$(cat "$STATE/active" 2>/dev/null)" = game ]; then
-          _mode_now=$(cat "$STATE/active_mode" 2>/dev/null)
+        read_line_var "$STATE/active"; _act_now=$_RL
+        if [ "$_act_now" = game ]; then
+          read_line_var "$STATE/active_mode"; _mode_now=$_RL
           GUARD_RESUMED=0
           if guard_check_locked; then
             if [ "$GUARD_RESUMED" = 1 ] && [ -n "${PATH_SCONFIG:-}" ] && [ -e "$PATH_SCONFIG" ] && [ -f "$STATE/expected_sconfig" ]; then
-              expected=$(cat "$STATE/expected_sconfig" 2>/dev/null)
-              cur=$(read_node_first "$PATH_SCONFIG" 2>/dev/null)
+              read_line_var "$STATE/expected_sconfig"; expected=$_RL
+              read_node_var "$PATH_SCONFIG"; cur=$_RN
               if [ -n "$expected" ] && [ "$cur" != "$expected" ]; then
                 write_node "$PATH_SCONFIG" "$expected" >/dev/null 2>&1 && log "sconfig restored to $expected after heat guard"
               fi

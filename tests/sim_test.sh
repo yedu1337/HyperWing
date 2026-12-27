@@ -113,9 +113,10 @@ case "$1 $2" in
 esac
 EOF
 chmod +x "$F/cmd"
-cat > "$F/dumpsys" <<'EOF'
+cat > "$F/dumpsys" <<EOF
 #!/bin/sh
-case "$1" in
+echo "\$1" >> "$S/dumpsys.called"
+case "\$1" in
   power) echo "  mWakefulness=Awake" ;;
   *) echo "  mResumedActivity: ActivityRecord{abc u0 com.pubg.imobile/.GameActivity t1}" ;;
 esac
@@ -143,6 +144,14 @@ hw status >/dev/null
 grep -q "^GPU_STACK_TABLE='" "$S/device.env" || fail "stale probe did not refresh stack table path"
 if grep -q "^PROBE_VERSION='v0.0.0'" "$S/device.env"; then fail "stale probe version was not refreshed"; fi
 expect "$(hw config get thermal_mode)" "B" "default mode"
+# The WebUI state refresh must stay fast and not call dumpsys on every poll.
+rm -f "$S/dumpsys.called"
+hw ui-state >/dev/null
+expect "$( [ -f "$S/dumpsys.called" ] && echo yes || echo no )" "no" "ui-state invoked dumpsys"
+expect "$(hw ui-state | sed -n 's/^screen_on=//p')" "1" "ui-state screen on"
+printf '0\n' > "$R/sys/class/leds/lcd-backlight/brightness"
+expect "$(hw ui-state | sed -n 's/^screen_on=//p')" "0" "ui-state screen off from backlight"
+printf '4000\n' > "$R/sys/class/leds/lcd-backlight/brightness"
 
 for kv in "thermal_mode B" "helper_brightness 1" "helper_charge 1" "extra_tweaks 1"; do
   set -- $kv
@@ -300,6 +309,7 @@ expect "$(cat "$R/sys/class/thermal/thermal_message/sconfig")" "10" "battery hea
 printf '40500\n' > "$R/sys/class/thermal/thermal_message/board_sensor_temp"
 
 # Screen off restores stock even while the game stays foreground.
+printf '0\n' > "$R/sys/class/leds/lcd-backlight/brightness"
 cat > "$F/dumpsys" <<'EOF'
 #!/bin/sh
 case "$1" in
@@ -314,9 +324,11 @@ expect "$(cat "$R/sys/class/thermal/thermal_message/sconfig")" "0" "screen-off r
 expect "$(cat "$R/sys/devices/system/cpu/cpufreq/policy0/scaling_min_freq")" "400000" "screen-off restored CPU min"
 expect "$(cat "$R/sys/devices/system/cpu/cpufreq/policy0/scaling_max_freq")" "2000000" "screen-off restored CPU max"
 expect "$(cat "$R/proc/gpufreqv2/fix_target_opp_index")" "-1" "screen-off restored GPU"
+expect "$(cat "$R/sys/class/leds/lcd-backlight/brightness")" "0" "screen-off did not turn backlight node on while restoring"
 expect "$( [ -f "$S/snapshot.tsv" ] && echo yes || echo no )" "no" "screen-off cleared snapshot"
 
 # Screen on with game foreground re-applies gaming mode automatically.
+printf '4000\n' > "$R/sys/class/leds/lcd-backlight/brightness"
 cat > "$F/dumpsys" <<'EOF'
 #!/bin/sh
 case "$1" in

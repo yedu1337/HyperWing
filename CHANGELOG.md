@@ -1,5 +1,21 @@
 # Changelog
 
+## v0.2.9
+
+### Fixed
+
+- Made the WebUI and its state refresh much faster, especially while scrolling to the activity log:
+  - The engine no longer runs `dumpsys power` on every `ui-state` poll or watcher tick. Screen on/off is read directly from the panel backlight node (0 = off, above 0 = on), with `dumpsys power` kept only as a fallback when the node is missing or unreadable.
+  - Screen-off restore no longer writes the saved brightness back to the backlight node while the panel is off, so restoring normal mode cannot make the screen look awake and immediately re-enable gaming mode.
+  - Configuration is loaded once into shell variables and reloaded only when settings change, instead of spawning two `awk` processes (plus command substitutions) for every key on every refresh.
+  - `ui-state`, mode label lookup, probe validation, boot-id checks, node reads, foreground package parsing, game detection, and watcher state reads now use shell builtins instead of dozens of `cat`/`awk`/`grep`/`sed`/`tr` processes per refresh or tick. The watcher also avoids rewriting the foreground state file when the package has not changed.
+  - The WebUI skips re-rendering when the state text is unchanged, rebuilds package chips only when the package lists change, prevents overlapping polls or setting saves, refreshes only while visible, and only rewrites the log box when the log text changed. The log fetch is reduced to 60 lines.
+  - The log box now uses horizontal scrolling (`white-space: pre`) with contained overscroll instead of wrapping long telemetry lines, and the fixed page background gradient, modal backdrop blur, large shadows, and busy-state opacity transition were removed or reduced to keep scrolling smooth.
+
+### Changed
+
+- Offline simulation tests now verify that `ui-state` does not call `dumpsys` when the backlight node is available, that screen on/off is detected from the backlight value, and that screen-off restore leaves the backlight node at 0.
+
 ## v0.2.8
 
 ### Fixed
