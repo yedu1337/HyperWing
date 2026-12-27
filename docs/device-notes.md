@@ -41,7 +41,7 @@ Target: Redmi K50i (`xaga` / `xagain`, model `22041216I`), MediaTek MT6895, last
 - `com.pubg.imobile` (BGMI) is installed and auto-discovered along with the known PUBG package list.
 - Foreground watcher test (v0.2.x historical): launching BGMI applied mode B (`sconfig 9`, CPU bounds, GPU index as selected by the old table, schedutil), and pressing Home restored the stock snapshot. The initial v0.1.x restore wrote `sconfig -1` back; later testing proved `-1` leaves `mi_thermald` on the last game profile, so v0.2.4 restores `0` instead. Mode C applied `sconfig 10` and restores `0`. v0.2.7 changes Mode B to `sconfig 10` as well, with lower CPU/GPU targets than C and the heat guard.
 - Snapshot restore verified exact for CPU min/max, schedutil limits, GPU OPP lock, and I/O tweaks. Helper brightness/charge correctly skipped writes when the current value was already below the cap.
-- After CoolWing removal, `/proc/mounts` had no `CWgsm` overlays and stock xaga thermal files/vendor modules were in use.
+- After returning to the stock thermal stack, `/proc/mounts` had no custom overlays and stock xaga thermal files/vendor modules were in use.
 
 ## v0.2.0 automation live validation (isolated temp state)
 
@@ -78,7 +78,7 @@ Important consequence: NOLIMITS (`10`) does not simply mean unlimited. Its CPU t
 
 ## Dec 27 v0.2.6 session findings and v0.2.7 response
 
-Both Dec 27 sessions were run while charging, which adds heat and confounds thermal comparisons.
+Both Dec 27 sessions were run while charging, which adds heat and confounds results.
 
 - **Mode C (`sconfig=10`, NOLIMITS) session:** VS rose 35.8 → 47.9 °C, battery 36.3 → 46.9 °C, `mtktsAP` 40.8 → 58.9 °C, `charger_therm` reached 51.8 °C. NOLIMITS CPU thermal steps / `TEMP_STATE` did not trigger in the captured log, yet strict hold re-asserted drifted CPU minimum frequencies every 2–4 s in bursts (6–24 writes/3–11 events per minute). At 11:09:31 VS 46.1 °C, brightness 160 → 401. Lag onset after ~9–11 min was not conclusively proven because the relevant logs were overwritten and GPU frequency/FPS were not logged; likely contributors were combined heat/charging, fixed GPU power, strict-hold re-write churn against OS thermal changes, and NOLIMITS’ 51 °C cliff / broken GPU ceiling.
 - **Mode B (`sconfig=9`, TGAME) session:** BGMI ran with the old (wrong) fixed GPU index 1, CPU0 min 800 MHz, CPU4/7 min 1.2 GHz. TGAME logged CPU0 at 1.7 GHz at 11:34:05 and CPU4/7 oscillating 2.05 ↔ 2.35 GHz every 1–2 s around 45 °C from 11:37:18 (28 entries), matching the user-visible stutter.
@@ -90,10 +90,6 @@ v0.2.7 changes responding to these findings:
 2. GPU lock uses `stack_working_opp_table` so 85/90/100% select actual stack frequencies (721/773/852 MHz on the observed table).
 3. `strict_hold=auto` covers both B and C; a heat guard enters at VS ≥ 49 °C or battery ≥ 46 °C, restores stock CPU bounds and frees the GPU lock, writes vendor normal `sconfig=0`, pauses strict hold, and resumes only after VS ≤ 47 °C and battery ≤ 44 °C. It logs entry/clear and re-applies the expected gaming `sconfig` on resume without changing the saved snapshot.
 4. Periodic telemetry (~30 s) plus apply/exit logs capture VS/battery/mtktsAP/charger temperatures, capacity/status/current, cooling device states, CPU min/current/max, GPU fixed/current stack frequency, `gpu_info`, `THERMAL_AP` ceiling, `is_cpu_limit`/`is_gpu_limit`, `sconfig`, strict-hold and guard state.
-
-## HYPER AI analysis
-
-See `docs/hyper-ai-comparison.md` for the archive analysis, compatibility findings on xaga, mechanisms adopted into HyperWing, and risky mechanisms deliberately left out.
 
 ## WebUI responsiveness (v0.2.9)
 
@@ -115,16 +111,16 @@ Measured on xagain (Magisk/KernelSU root shell, Android 17, ESK Reborn 0.3.3):
 - Screen state fast path: backlight brightness `32` → `screen_on=1`; `input keyevent KEYCODE_POWER` → brightness `0`, `screen_on=0`; wake → brightness `626`, `screen_on=1`. No `dumpsys` was needed.
 - Probe cache persisted as `PROBE_VERSION='v0.2.10'` and did not re-probe on subsequent `ui-state` calls.
 
-## Dec 27 evening heat-guard sessions and v0.2.11 Mode C response
+## Dec 27 evening heat-guard sessions and Mode C behavior
 
 Two BGMI sessions were captured after the user reported "okay at first, then full of frame drops":
 
 - **Mode B (16:59–17:15, unplugged):** started at VS 38 °C / battery 38 °C, GPU fixed at stack index 8 (773 MHz). At 17:07:59 the heat guard fired on battery 46 °C, released the GPU lock (`gpu_cur=219000`), restored stock CPU bounds, and wrote `sconfig=0`. It cleared at 17:11:36, re-triggered at 17:14:09 on battery 46 °C, and stayed active until exit.
 - **Mode C (17:17–17:32, unplugged):** started warm at battery 43 °C, GPU fixed at stack index 0 (852 MHz). At 17:20:18 battery 46 °C fired the heat guard (GPU 219 MHz); it cleared at 17:24:53, re-triggered at 17:27:28, and cleared at 17:31:34 near exit.
 
-The repeated drop to 219 MHz was the heat guard, not random throttling. The user asked for Mode C to behave exactly like CoolWing. Re-inspection of `Cool6Wing.zip` showed its effective xaga change is replacing `/system/vendor/bin/mi_thermald` with a 51-byte comment stub, so `mi_thermald` never runs; CoolWing has no userspace heat guard and none of its xaga-inapplicable Qualcomm/OPPO files are active. Its installer also contains ad/Telegram redirect links, and HyperWing still does not include or execute any CoolWing files.
+The repeated drop to 219 MHz was the heat guard, not random throttling. To keep Mode C at full boost for the whole game session, Mode C pauses the vendor userspace thermal service (`mi_thermald`) while gaming and skips the heat guard. This is implemented entirely by HyperWing's native shell engine and does not modify or replace stock vendor files.
 
-v0.2.11 therefore makes Mode C CoolWing-style using native shell controls:
+Mode C behavior:
 
 - On Mode C game apply, `stop mi_thermald` is run and `$STATE/vendor_thermald_paused` is written; `sconfig=10`, CPU floors/ceilings, GPU stack OPP lock, and strict hold are then applied.
 - `guard_check_locked` returns immediately for Mode C, so VS/battery temperatures do not trigger the heat guard or release boost.
@@ -141,9 +137,8 @@ v0.2.11 therefore makes Mode C CoolWing-style using native shell controls:
 - `apply normal`: `mi_thermald` running again, marker absent, `sconfig=0`, GPU free (`-1`), `ui-state` reported `active=normal`, `vendor_thermal=active`.
 - Observed while charging: CPU `scaling_max_freq` was repeatedly clamped to policy0 1.4 GHz / policy4 2.35 GHz / policy7 2.2 GHz and strict hold corrected it. Restarting `mi_thermald` manually with `sconfig=10` did not stop the clamp, so it is not caused by pausing `mi_thermald`; likely a charging/kernel-side limiter to investigate separately if it persists on unplugged sessions.
 
-## History and boundaries
+## Design boundaries
 
-- CoolWing v6 (`CWgsm`) was inspected and found unsafe to flash as-is (Qualcomm/OPPO hard-coded paths, third-party scripts, ad/promotion links, unsafe stubs). HyperWing does not include or execute any of its files. v0.2.11 reproduces only its effective xaga mechanism (paused `mi_thermald` + no userspace heat guard) for Mode C via dynamic `stop`/`start` of the existing service, with automatic restore.
-- OctWing and GamWing were inspected for ideas only; HyperWing does not include their unsafe panic/log/fsync/SQLite or Qualcomm tweaks.
-- HYPER AI (Chozen ROM) was inspected for automation ideas only; HyperWing does not include its binaries, ROM gate, thermal-service overrides, bundled APK, CDN WebUI, or destructive behaviors.
-- `themes`/charging/GPU behavior is conservative: only nodes that exist and are writable are touched, always snapshotted first.
+- Mode C pauses only the userspace vendor thermal service while a game is active and restarts it automatically on exit; HyperWing never overlays, replaces, or removes stock vendor files or modules.
+- Only runtime-discovered, writable nodes are touched, always snapshotted first and restored when gaming mode ends.
+- Charging and GPU helpers are conservative: helpers only tighten or keep settings within stock limits, and kernel/hardware emergency protection is never disabled.

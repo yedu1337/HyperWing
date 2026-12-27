@@ -99,7 +99,7 @@ Published releases are built and attached automatically by [`.github/workflows/r
 - **Automatic PUBG variant detection** — watches foreground activity and switches gaming/normal profiles by itself.
 - **Three performance modes** — Stock+, Relaxed Gaming, and Extreme, with an explicit heat-risk confirmation for Extreme.
 - **Per-game mode choices** — each supported game profile can automatically use its own mode.
-- **Keep game boost steady** (`strict_hold`) — stops heat control from lowering the gaming settings while you play. Defaults to **Automatic** so Relaxed Gaming and Extreme are kept steady. Relaxed Gaming keeps a heat guard that pauses boost and returns the vendor normal heat policy if the phone gets hot; Extreme runs CoolWing-style with the vendor thermal service paused while gaming and no heat guard.
+- **Keep game boost steady** (`strict_hold`) — stops heat control from lowering the gaming settings while you play. Defaults to **Automatic** so Relaxed Gaming and Extreme are kept steady. Relaxed Gaming keeps a heat guard that pauses boost and returns the vendor normal heat policy if the phone gets hot; Extreme pauses the vendor thermal service while gaming and has no heat guard.
 - **Screen-off restore** — restores stock when the screen turns off during a game and resumes gaming mode when it returns.
 - **Optional in-game helpers** — stable GPU speed, screen brightness cap, charging limit, faster CPU response, storage performance tweaks, and optional notifications.
 - **Snapshot and exact restore** — every touched node is recorded once per boot and restored on exit, watcher stop, module removal, or reboot.
@@ -116,7 +116,7 @@ Modes live in [`config/profiles.conf`](config/profiles.conf); percentages are re
 | --- | --- | --- | --- | --- |
 | **A — Stock+** | unchanged | stock | stock | Keeps the stock thermal policy, CPU bounds, and GPU policy; applies responsive schedutil tuning and optional helpers. |
 | **B — Relaxed Gaming** | `10` (fallback `13 16`) | floor 35%, max 100% | 85% (BGMI 90%) | Moderate gaming boost using the relaxed vendor heat policy with lower CPU/GPU targets than Extreme. Boost pauses automatically if the phone gets too hot. Recommended default. |
-| **C — Extreme** | `10` (fallback `13 9`) | floor 55%, max 100% | 100% | **Warning:** CoolWing-style maximum performance. While a game is active HyperWing pauses the vendor thermal service (`mi_thermald`) and skips the heat guard, then restarts the service on exit. High heat, battery wear, stuttering, or shutdown risk. Use a cooler. Requires confirmation in the WebUI. |
+| **C — Extreme** | `10` (fallback `13 9`) | floor 55%, max 100% | 100% | **Warning:** Maximum performance. While a game is active HyperWing pauses the vendor thermal service (`mi_thermald`) and skips the heat guard, then restarts the service on exit. High heat, battery wear, stuttering, or shutdown risk. Use a cooler. Requires confirmation in the WebUI. |
 
 If a `sconfig` value is rejected, HyperWing tries the configured fallback values in order and logs the result.
 
@@ -124,7 +124,7 @@ If a `sconfig` value is rejected, HyperWing tries the configured fallback values
 
 - Use **A — Stock+** when you want normal thermal protection and no extra heat risk.
 - Use **B — Relaxed Gaming** for daily BGMI/PUBG sessions. Modes B and C both use the relaxed vendor `sconfig=10` policy (on xaga this avoids the aggressive 44–48 °C TGAME throttling steps), so B keeps lower CPU floors and a lower GPU target than C rather than relying on the vendor game profile to limit power. The built-in heat guard pauses boost if the phone gets hot.
-- Use **C — Extreme** only with active cooling or if you specifically accept CoolWing-style behavior. It raises CPU/GPU targets for maximum sustained performance, pauses the vendor userspace thermal service (`mi_thermald`) while a game is active, skips the heat guard, and restarts `mi_thermald` when gaming ends. It carries heat, battery wear, stuttering, and shutdown risk. Kernel, hardware, and emergency battery protection cannot be disabled safely and remain in place.
+- Use **C — Extreme** only with active cooling. It raises CPU/GPU targets for maximum sustained performance, pauses the vendor userspace thermal service (`mi_thermald`) while a game is active, skips the heat guard, and restarts `mi_thermald` when gaming ends. It carries heat, battery wear, stuttering, and shutdown risk. Kernel, hardware, and emergency battery protection cannot be disabled safely and remain in place.
 - **Mode B heat guard:** at roughly 49 °C virtual-sensor (VS) or 46 °C battery temperature it releases the forced CPU/GPU settings, writes the vendor normal heat policy (`sconfig=0`), and pauses strict hold. It resumes game boost only after the phone cools to roughly 47 °C VS and 44 °C battery. This is a safety pause for forced boost, not a replacement for hardware or battery protection. Mode C does **not** run this guard.
 - Use **Keep game boost steady → Automatic** (default) to keep Mode B and Mode C steady. Use **Always on** to include Mode A; **Off** disables strict hold (the Mode B heat guard still runs).
 - Charging while gaming adds heat. Prefer playing without charging, or enable **Limit charging while gaming**, and use a cooler for long Mode C sessions.
@@ -176,7 +176,7 @@ The WebUI uses plain-language labels and explanations for every control:
 
 - **Performance mode** — Stock+, Relaxed Gaming, and Extreme cards with a heat-risk confirmation.
 - **Automatic game switching** — automatic switching, finding other PUBG versions, notifications, other apps to treat as games, ignored games, and per-game mode choices.
-- **Automatic behavior** — return to normal when the screen turns off and keep game boost steady (Automatic covers Relaxed Gaming and Extreme; Relaxed Gaming uses the heat guard, while Extreme is CoolWing-style with the vendor heat service paused and no heat guard).
+- **Automatic behavior** — return to normal when the screen turns off and keep game boost steady (Automatic covers Relaxed Gaming and Extreme; Relaxed Gaming uses the heat guard, while Extreme pauses the vendor heat service and does not use the heat guard).
 - **Optional helpers** — stable GPU speed, lower screen brightness, charging limit, faster CPU response, and storage performance tweaks.
 - **Technical details** — read-only troubleshooting information with explanations for the heat-control file, heat policy value, GPU speed lock, heat guard, vendor heat service, screen state, battery, kernel, settings folder, and activity log.
 - **Main controls** — master switch, Start gaming mode now, Back to normal, Refresh game detection, and live status.
@@ -235,7 +235,7 @@ Build a module ZIP locally:
 
 ```sh
 sh tests/sim_test.sh
-zip -r HyperWing-v0.2.11.zip \
+zip -r HyperWing-v0.2.12.zip \
   module.prop customize.sh post-fs-data.sh service.sh uninstall.sh action.sh \
   bin config webroot tools README.md CHANGELOG.md LICENSE docs
 ```
@@ -267,8 +267,7 @@ Release workflow:
 │   └── profiles.conf         # Modes A/B/C definitions
 ├── customize.sh              # Module installer
 ├── docs/
-│   ├── device-notes.md       # xaga/MT6895 findings and live validation
-│   └── hyper-ai-comparison.md
+│   └── device-notes.md       # xaga/MT6895 findings and live validation
 ├── post-fs-data.sh           # Early boot state cleanup
 ├── service.sh                # Starts watcher after boot
 ├── uninstall.sh              # Stop watcher, restore, clean state
@@ -282,7 +281,7 @@ Release workflow:
 
 ### Offline automated tests (no device changes)
 
-The simulation suite creates a fake sysfs tree and tests mode changes, restore, GPU stack-OPP lock, screen-off behavior, per-game overrides, strict hold, Mode B heat-guard hysteresis, Mode C CoolWing-style vendor-service pause/skip-guard behavior, and telemetry without touching a real device:
+The simulation suite creates a fake sysfs tree and tests mode changes, restore, GPU stack-OPP lock, screen-off behavior, per-game overrides, strict hold, Mode B heat-guard hysteresis, Mode C vendor-service pause/skip-guard behavior, and telemetry without touching a real device:
 
 ```sh
 sh tests/sim_test.sh
@@ -451,7 +450,7 @@ Expected:
 
 #### 6. Keep game boost steady (strict hold)
 
-Default `strict_hold=auto` holds settings in Modes B and C. Mode B uses the heat guard when the phone gets hot; Mode C is CoolWing-style, pauses `mi_thermald`, and has no heat guard.
+Default `strict_hold=auto` holds settings in Modes B and C. Mode B uses the heat guard when the phone gets hot; Mode C pauses `mi_thermald` and has no heat guard.
 
 1. Set BGMI override to Mode C (or use Mode B) and launch BGMI with cooling ready.
 2. While BGMI is active, check:
@@ -517,7 +516,7 @@ Attach those outputs with your ROM/kernel version and steps to reproduce.
 - **Watcher not running** — start it with `sh /data/adb/modules/hyperwing/bin/hyperwing daemon start` and inspect `hyperwing log 80`.
 - **Game not detected** — check `hyperwing foreground`, confirm the package in `hyperwing packages`, or add it to `extra_packages`.
 - **No writes applied** — run `hyperwing doctor` and `hyperwing scan` to verify which nodes exist on your ROM/kernel.
-- **Extreme heat** — use Mode B or A, enable cooling, or restore normal with the WebUI/CLI. Mode C deliberately pauses `mi_thermald` and skips the heat guard while active (CoolWing-style), so leaving the game or pressing Back to normal restarts the vendor thermal service.
+- **Extreme heat** — use Mode B or A, enable cooling, or restore normal with the WebUI/CLI. Mode C deliberately pauses `mi_thermald` and skips the heat guard while active, so leaving the game or pressing Back to normal restarts the vendor thermal service.
 
 ## Uninstall and rollback
 
@@ -526,7 +525,6 @@ Disable or remove the module in your root manager. `uninstall.sh` stops the watc
 ## Documentation
 
 - [`docs/device-notes.md`](docs/device-notes.md) — xaga probe order, verified node behavior, and live test notes.
-- [`docs/hyper-ai-comparison.md`](docs/hyper-ai-comparison.md) — HYPER AI analysis and HyperWing design decisions.
 - [`CHANGELOG.md`](CHANGELOG.md) — release history.
 - [`update.json`](update.json) — current update manifest.
 

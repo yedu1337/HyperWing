@@ -23,7 +23,7 @@ esac
 SELF="$SELF_DIR/${0##*/}"
 CFG_DIR="$MODDIR/config"
 ROOT=${HYPERWING_ROOT:-}
-VERSION="v0.2.11"
+VERSION="v0.2.12"
 
 if [ -n "${HYPERWING_STATE:-}" ]; then
   STATE=$HYPERWING_STATE
@@ -1194,9 +1194,8 @@ notify_event() {
   cmd notification post -S bigtext -t "$1" hyperwing "$2" >/dev/null 2>&1 || true
 }
 
-# Mode C intentionally mirrors CoolWing's effective behavior on xaga: the
-# vendor userspace thermal daemon is paused while a game is active and started
-# again when HyperWing restores normal. Kernel/hardware limits are never touched.
+# Mode C pauses the vendor userspace thermal daemon while a game is active and
+# starts it again when HyperWing restores normal. Kernel/hardware limits are never touched.
 vendor_thermal_pause_locked() {
   local state
   command -v getprop >/dev/null 2>&1 || return 0
@@ -1208,7 +1207,7 @@ vendor_thermal_pause_locked() {
   esac
   hw_out 1 > "$STATE/vendor_thermald_paused" 2>/dev/null || return 0
   if stop mi_thermald >/dev/null 2>&1; then
-    log "Mode C: paused vendor mi_thermald (CoolWing-style; restored on exit)"
+    log "Mode C: paused vendor mi_thermald (restored on exit)"
   else
     rm -f "$STATE/vendor_thermald_paused" 2>/dev/null || true
     log "Mode C: failed to pause vendor mi_thermald"
@@ -1417,8 +1416,8 @@ guard_check_locked() {
   local mode _vs _bat _cool _present reason _vss _bats
   GUARD_RESUMED=0
   mode=$(cat "$STATE/active_mode" 2>/dev/null)
-  # Mode C is CoolWing-style: vendor mi_thermald is paused and no userspace
-  # heat guard runs. Mode B keeps the heat guard.
+  # Mode C pauses vendor mi_thermald and skips the userspace heat guard.
+  # Mode B keeps the heat guard.
   case "$mode" in C) return 0 ;; B) ;; *) return 0 ;; esac
   _vs=$(temp_board_mc 2>/dev/null || true)
   _bat=$(temp_battery_mc 2>/dev/null || true)
@@ -1701,7 +1700,7 @@ cmd_status() {
   echo "Active profile: $active$([ "$active" = game ] && echo "  mode=${amode:-?} pkg=${pkg:-?} profile=${prof:-default} manual=$manual")"
   echo "Watcher: $dstate    Foreground: ${fg:-unknown}"
   guard="off"; [ -f "$STATE/hold_guard" ] && guard="active (boost paused for cooling)"
-  vthermal="active"; [ -f "$STATE/vendor_thermald_paused" ] && vthermal="paused (Mode C CoolWing-style)"
+  vthermal="active"; [ -f "$STATE/vendor_thermald_paused" ] && vthermal="paused (Mode C)"
   echo "Thermal node: $sconf"
   echo "GPU backend: ${GPU_BACKEND:-none}    OPP lock: $glock"
   echo "Heat guard: $guard    Vendor heat service: $vthermal"

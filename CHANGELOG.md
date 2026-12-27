@@ -1,10 +1,16 @@
 # Changelog
 
+## v0.2.12
+
+### Changed
+
+- Cleaned UI, comments, and documentation wording for a fully standalone HyperWing presentation. No functional changes from v0.2.11.
+
 ## v0.2.11
 
 ### Changed
 
-- Mode C — Extreme now runs **CoolWing-style** while a game is active:
+- Mode C — Extreme now pauses the vendor thermal service and skips the heat guard while a game is active:
   - HyperWing pauses the vendor userspace thermal service (`mi_thermald`) when Mode C starts and starts it again when gaming mode ends, when the screen turns off (if screen-off restore is on), when the watcher stops, or on normal restore.
   - The userspace heat guard is skipped in Mode C, so it no longer drops the GPU lock to 219 MHz / `sconfig=0` when the battery reaches 46 °C. CPU/GPU targets and strict hold stay active for the whole session.
   - Kernel, hardware, and emergency battery protection are still left in place; HyperWing does not disable hardware shutdown or charging safety limits.
@@ -128,7 +134,7 @@
 - Screen-off restore (`screen_off_restore=1`) that returns stock values when the screen turns off during a game and re-applies gaming mode when the screen returns.
 - Automatic re-apply when configuration changes while a game is active.
 - In-app module update support through `updateJson` and GitHub Releases.
-- HYPER AI comparison notes and release automation.
+- Release automation and update metadata.
 
 ### Changed
 

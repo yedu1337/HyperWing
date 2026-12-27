@@ -216,7 +216,7 @@ expect "$(cat "$R/proc/gpufreqv2/fix_target_opp_index")" "0" "mode C gpu max"
 expect "$(cat "$R/sys/devices/system/cpu/cpufreq/policy4/scaling_min_freq")" "2000000" "mode C min 55%"
 expect "$(cat "$S/mi_thermald.state")" "stopped" "mode C paused vendor mi_thermald"
 grep -q '^stop mi_thermald$' "$S/thermald.calls" || fail "mode C did not call stop mi_thermald"
-grep -q 'Mode C: paused vendor mi_thermald' "$S/hyperwing.log" || fail "mode C pause not logged"
+grep -q 'Mode C: paused vendor mi_thermald (restored on exit)' "$S/hyperwing.log" || fail "mode C pause not logged"
 expect "$(hw ui-state | sed -n 's/^vendor_thermal=//p')" "paused" "ui-state reports vendor thermal paused"
 hw apply normal >/dev/null
 expect "$(cat "$R/sys/class/thermal/thermal_message/sconfig")" "0" "restore C sconfig"
@@ -412,7 +412,7 @@ expect "$(cat "$R/proc/gpufreqv2/fix_target_opp_index")" "0" "auto hold C correc
 expect "$(cat "$S/mi_thermald.state")" "stopped" "watcher mode C paused vendor mi_thermald"
 expect "$(hw ui-state | sed -n 's/^vendor_thermal=//p')" "paused" "ui-state reports paused in watcher mode C"
 
-# Mode C is CoolWing-style: hot phone does not trigger the heat guard or release boost.
+# Mode C skips the heat guard: hot phone does not trigger guard or release boost.
 printf '52000\n' > "$R/sys/class/thermal/thermal_message/board_sensor_temp"
 printf '480\n' > "$R/sys/class/power_supply/battery/temp"
 sleep 3
