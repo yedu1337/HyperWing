@@ -10,7 +10,7 @@ MODDIR=$(CDPATH= cd -- "$SELF_DIR/.." 2>/dev/null && pwd)
 SELF="$SELF_DIR/$(basename -- "$0")"
 CFG_DIR="$MODDIR/config"
 ROOT=${HYPERWING_ROOT:-}
-VERSION="v0.2.7"
+VERSION="v0.2.8"
 
 if [ -n "${HYPERWING_STATE:-}" ]; then
   STATE=$HYPERWING_STATE
@@ -412,6 +412,8 @@ ensure_probe() {
   else
     _stored=$(sed -n "s/^PROBE_ROOT='\\(.*\\)'$/\\1/p" "$STATE/device.env" 2>/dev/null | head -n 1)
     [ "$_stored" = "$ROOT" ] || _need=1
+    _stored_ver=$(sed -n "s/^PROBE_VERSION='\\(.*\\)'$/\\1/p" "$STATE/device.env" 2>/dev/null | head -n 1)
+    [ "$_stored_ver" = "$VERSION" ] || _need=1
   fi
   if [ "$_need" = 1 ]; then
     probe_device

@@ -137,6 +137,11 @@ expect() { [ "$1" = "$2" ] || fail "$3 (got '$1', want '$2')"; }
 
 hw scan >/dev/null
 echo "scan ok"
+# Stale device.env from an older module version must be re-probed automatically.
+sed -i "s/^PROBE_VERSION=.*/PROBE_VERSION='v0.0.0'/" "$S/device.env"
+hw status >/dev/null
+grep -q "^GPU_STACK_TABLE='" "$S/device.env" || fail "stale probe did not refresh stack table path"
+if grep -q "^PROBE_VERSION='v0.0.0'" "$S/device.env"; then fail "stale probe version was not refreshed"; fi
 expect "$(hw config get thermal_mode)" "B" "default mode"
 
 for kv in "thermal_mode B" "helper_brightness 1" "helper_charge 1" "extra_tweaks 1"; do

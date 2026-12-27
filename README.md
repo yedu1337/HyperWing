@@ -218,7 +218,7 @@ Defaults live in [`config/hyperwing.conf`](config/hyperwing.conf). Overrides are
 State lives in `/data/adb/hyperwing/` with mode `700`:
 
 - `user.conf` — your overrides
-- `device.env` — probed nodes and device metadata
+- `device.env` — probed nodes and device metadata (refreshed automatically after module updates)
 - `snapshot.tsv` — original values for the active gaming session
 - `expected_sconfig` — expected thermal state while gaming
 - `hold_guard` — present while the heat guard has paused game boost for cooling
@@ -234,7 +234,7 @@ Build a module ZIP locally:
 
 ```sh
 sh tests/sim_test.sh
-zip -r HyperWing-v0.2.7.zip \
+zip -r HyperWing-v0.2.8.zip \
   module.prop customize.sh post-fs-data.sh service.sh uninstall.sh action.sh \
   bin config webroot tools README.md CHANGELOG.md LICENSE docs
 ```

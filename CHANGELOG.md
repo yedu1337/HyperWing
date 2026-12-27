@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.2.8
+
+### Fixed
+
+- Refresh the cached device probe (`device.env`) automatically when the module version changes. Upgrading from v0.2.6 or earlier could keep an old `device.env` without the new `GPU_STACK_TABLE`, `GPU_STATUS`, `BATTERY_CURRENT`, `BOARD_TEMP`, or kernel-limit paths, causing v0.2.7 GPU selection and telemetry to miss the new nodes until a manual rescan. The probe now includes the module version and refreshes itself after upgrades.
+
 ## v0.2.7
 
 ### Fixed

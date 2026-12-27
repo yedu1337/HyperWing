@@ -16,7 +16,7 @@ Target: Redmi K50i (`xaga` / `xagain`, model `22041216I`), MediaTek MT6895, last
 
 ## Runtime probe order
 
-`bin/hyperwing probe` writes `device.env` with root-aware paths chosen only when the node exists:
+`bin/hyperwing probe` writes `device.env` with root-aware paths chosen only when the node exists. It records `PROBE_ROOT` and `PROBE_VERSION`; v0.2.8+ automatically re-probes when the module version changes so upgraded installs pick up newly probed nodes without a manual rescan:
 
 1. `thermal_message/sconfig` under `/sys/class/thermal/`.
 2. `/proc/gpufreqv2/fix_target_opp_index` + `stack_working_opp_table` (preferred) / `gpu_working_opp_table` (fallback), else GPU `devfreq` nodes whose `name` contains `gpu` or `mali`.
