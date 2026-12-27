@@ -33,7 +33,7 @@ Inspected archive: `HYPER AI - Version 9.zip` (extracted outside the project for
 
 - **Automatic foreground switching** was already covered by HyperWing's shell watcher, with broader dynamic PUBG variant discovery and per-game profiles.
 - **Screen-state awareness**: added `screen_off_restore=1`, which restores stock when the screen turns off during a game and re-applies gaming mode when the screen returns.
-- **Drift re-assertion**: added `strict_hold` (`auto` = Mode C only, `1` = all modes, `0` = off), which pins CPU bounds, GPU lock and schedutil tuning without disturbing the stock snapshot.
+- **Drift re-assertion**: added `strict_hold` (`auto` = Modes B and C with the heat guard, `1` = all modes, `0` = off), which pins CPU bounds, GPU lock and schedutil tuning without disturbing the stock snapshot.
 - **Set-once per-game behavior**: added `game_mode_bgmi`, `game_mode_pubgm`, `game_mode_newstate` overrides (`A`/`B`/`C`/`default`) in the WebUI and CLI.
 - **Live config behavior**: watcher ticks read the current config, and changing mode, overrides or helpers while gaming re-applies immediately; the WebUI polls state and logs.
 - **Clean notifications**: kept Android's standard `cmd notification post`, avoiding a bundled APK or accessibility service.

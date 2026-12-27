@@ -99,12 +99,12 @@ Published releases are built and attached automatically by [`.github/workflows/r
 - **Automatic PUBG variant detection** — watches foreground activity and switches gaming/normal profiles by itself.
 - **Three performance modes** — Stock+, Relaxed Gaming, and Extreme, with an explicit heat-risk confirmation for Extreme.
 - **Per-game mode choices** — each supported game profile can automatically use its own mode.
-- **Keep game boost steady** (`strict_hold`) — stops heat control from lowering the gaming settings while you play. Defaults to **Automatic** so only Extreme mode is kept steady; Relaxed Gaming stays under normal heat management.
+- **Keep game boost steady** (`strict_hold`) — stops heat control from lowering the gaming settings while you play. Defaults to **Automatic** so Relaxed Gaming and Extreme are kept steady, with a heat guard that pauses boost and returns the vendor normal heat policy if the phone gets hot.
 - **Screen-off restore** — restores stock when the screen turns off during a game and resumes gaming mode when it returns.
 - **Optional in-game helpers** — stable GPU speed, screen brightness cap, charging limit, faster CPU response, storage performance tweaks, and optional notifications.
 - **Snapshot and exact restore** — every touched node is recorded once per boot and restored on exit, watcher stop, module removal, or reboot.
 - **Plain-language WebUI + CLI** — everyday controls use clear descriptions, while Technical details explains the heat-control file, heat policy value, GPU speed lock, screen state, battery, kernel, settings folder, and activity log.
-- **Diagnostics and logs** — device probing, node availability, current snapshot, battery state, and recent activity are readable from the WebUI or CLI.
+- **Diagnostics and logs** — device probing, node availability, current snapshot, battery state, compact temperature/limit telemetry, and recent activity are readable from the WebUI or CLI.
 - **Direct GitHub updates** — `updateJson` lets BakaSU/KernelSU-compatible managers install new releases directly.
 - **Broad root-manager support** — shell-based module with no system mounts and no device-specific binaries.
 
@@ -114,19 +114,20 @@ Modes live in [`config/profiles.conf`](config/profiles.conf); percentages are re
 
 | Mode | `sconfig` | CPU bounds | GPU target | Behavior |
 | --- | --- | --- | --- | --- |
-| **A — Stock+** | unchanged | stock | stock | Keeps stock thermal policy, CPU bounds, and GPU policy; applies responsive schedutil tuning and optional helpers. |
-| **B — Relaxed Gaming** | `9` (fallback `13 16`) | floor 35%, max 100% | 85% (BGMI 90%) | Balanced gaming profile. The device thermal service still manages heat for long sessions. |
-| **C — Extreme** | `10` (fallback `13 9`) | floor 55%, max 100% | 100% | **Warning:** relaxes heat protection for maximum sustained performance. High heat, battery wear, stuttering, or shutdown risk. Use a cooler. Requires confirmation in the WebUI. |
+| **A — Stock+** | unchanged | stock | stock | Keeps the stock thermal policy, CPU bounds, and GPU policy; applies responsive schedutil tuning and optional helpers. |
+| **B — Relaxed Gaming** | `10` (fallback `13 16`) | floor 35%, max 100% | 85% (BGMI 90%) | Moderate gaming boost using the relaxed vendor heat policy with lower CPU/GPU targets than Extreme. Boost pauses automatically if the phone gets too hot. Recommended default. |
+| **C — Extreme** | `10` (fallback `13 9`) | floor 55%, max 100% | 100% | **Warning:** relaxes heat protection for maximum sustained performance with higher CPU/GPU targets. High heat, battery wear, stuttering, or shutdown risk. Use a cooler. Requires confirmation in the WebUI. Boost also pauses automatically if the phone gets too hot. |
 
 If a `sconfig` value is rejected, HyperWing tries the configured fallback values in order and logs the result.
 
 ### Choosing a mode
 
-- Use **A — Stock+** when you want no extra heat risk and normal thermal protection.
-- Use **B — Relaxed Gaming** for daily BGMI/PUBG sessions. The phone's thermal service still manages heat under long load, which is intentional.
-- Use **C — Extreme** only with active cooling. It relaxes CPU/GPU heat protection for maximum sustained performance and carries heat, battery wear, stuttering, and shutdown risk. Vendor battery, charging, brightness, and emergency temperature limits remain active and cannot be disabled safely.
-- Use **Keep game boost steady → Automatic** with Mode C to stop heat control from lowering CPU/GPU targets. For Mode B, the default keeps normal heat management active.
-- Setting **Keep game boost steady → Always on** holds settings for every mode, but can fight the phone's heat protection. Use it carefully.
+- Use **A — Stock+** when you want normal thermal protection and no extra heat risk.
+- Use **B — Relaxed Gaming** for daily BGMI/PUBG sessions. Modes B and C both use the relaxed vendor `sconfig=10` policy (on xaga this avoids the aggressive 44–48 °C TGAME throttling steps), so B keeps lower CPU floors and a lower GPU target than C rather than relying on the vendor game profile to limit power. The built-in heat guard pauses boost if the phone gets hot.
+- Use **C — Extreme** only with active cooling. It raises CPU/GPU targets for maximum sustained performance and carries heat, battery wear, stuttering, and shutdown risk. Vendor battery, charging, brightness, and emergency temperature limits remain active and cannot be disabled safely.
+- Both B and C run with a **heat guard**: at roughly 49 °C virtual-sensor (VS) or 46 °C battery temperature it releases the forced CPU/GPU settings, writes the vendor normal heat policy (`sconfig=0`), and pauses strict hold. It resumes game boost only after the phone cools to roughly 47 °C VS and 44 °C battery. This is a safety pause for forced boost, not a replacement for hardware or battery protection.
+- Use **Keep game boost steady → Automatic** (default) to keep Mode B and Mode C steady. Use **Always on** to include Mode A; **Off** disables strict hold (the heat guard still runs for B/C).
+- Charging while gaming adds heat. Prefer playing without charging, or enable **Limit charging while gaming**, and use a cooler for long Mode C sessions.
 
 ## Automation
 
@@ -136,7 +137,7 @@ All automation is set-once. The watcher reads the current settings each tick, an
 | --- | --- | --- |
 | `thermal_mode` | `B` | Selected mode used by games without a per-game override. |
 | `game_mode_bgmi` / `game_mode_pubgm` / `game_mode_newstate` | `default` | `A`, `B`, `C`, or `default` (follow selected mode). Applied automatically when that profile is in front. |
-| `strict_hold` | `auto` | `auto` holds CPU bounds, GPU lock, and schedutil tuning for Mode C only; `1` holds every mode; `0` disables hold. Corrections never replace the stock snapshot. |
+| `strict_hold` | `auto` | `auto` holds CPU bounds, GPU lock, and schedutil tuning for Modes B and C; `1` holds every mode; `0` disables hold. The B/C heat guard pauses hold when hot. Corrections never replace the stock snapshot. |
 | `screen_off_restore` | `1` | Restores stock quietly when the screen turns off during a game and re-applies gaming mode when it returns. |
 | `reassert` | `1` | Corrects `sconfig` drift while gaming. |
 | `auto_detect` | `1` | Enables automatic foreground game switching. |
@@ -158,7 +159,7 @@ Foreground detection checks `cmd activity get-foreground-activity`, then `dumpsy
 
 ## Helpers
 
-- `helper_gpu=1` — locks the closest GPU OPP for modes B/C through `/proc/gpufreqv2/fix_target_opp_index` (or falls back to a GPU devfreq node). The original state (`-1` when free-running or the fixed index) is restored exactly.
+- `helper_gpu=1` — locks the closest GPU **STACK OPP** frequency for modes B/C through `/proc/gpufreqv2/fix_target_opp_index`, using `/proc/gpufreqv2/stack_working_opp_table` (falling back to `gpu_working_opp_table` or GPU devfreq only if that table is missing). On xaga this makes 85% / 90% / 100% select stack index 10 (721 MHz) / 8 (773 MHz) / 0 (852 MHz) instead of the old wrong GPU-OPP indices. The original state (`-1` when free-running or the fixed index) is restored exactly. A fixed stack OPP bypasses vendor `THERMAL_AP` GPU ceilings while held, so the heat guard releases it when the phone gets hot.
 - `helper_brightness=0` — caps backlight to `brightness_cap_pct` when a supported backlight node with `max_brightness` exists.
 - `helper_charge=0` — caps charge current when a current-limit node exists, or pauses charging at `charge_limit_pct` when only a pause node exists.
 - `schedutil_tune=1` — applies `schedutil_up_us` / `schedutil_down_us` to cluster schedutil nodes.
@@ -175,9 +176,9 @@ The WebUI uses plain-language labels and explanations for every control:
 
 - **Performance mode** — Stock+, Relaxed Gaming, and Extreme cards with a heat-risk confirmation.
 - **Automatic game switching** — automatic switching, finding other PUBG versions, notifications, other apps to treat as games, ignored games, and per-game mode choices.
-- **Automatic behavior** — return to normal when the screen turns off and keep game boost steady.
+- **Automatic behavior** — return to normal when the screen turns off and keep game boost steady (Automatic covers Relaxed Gaming and Extreme, with the heat guard pausing boost when hot).
 - **Optional helpers** — stable GPU speed, lower screen brightness, charging limit, faster CPU response, and storage performance tweaks.
-- **Technical details** — read-only troubleshooting information with explanations for the heat-control file, heat policy value, GPU speed lock, screen state, battery, kernel, settings folder, and activity log.
+- **Technical details** — read-only troubleshooting information with explanations for the heat-control file, heat policy value, GPU speed lock, heat guard, screen state, battery, kernel, settings folder, and activity log.
 - **Main controls** — master switch, Start gaming mode now, Back to normal, Refresh game detection, and live status.
 
 ## CLI
@@ -220,6 +221,8 @@ State lives in `/data/adb/hyperwing/` with mode `700`:
 - `device.env` — probed nodes and device metadata
 - `snapshot.tsv` — original values for the active gaming session
 - `expected_sconfig` — expected thermal state while gaming
+- `hold_guard` — present while the heat guard has paused game boost for cooling
+- `telemetry_ts` — timestamp of the last periodic telemetry line
 - `active`, `active_pkg`, `active_mode`, `active_profile`, `manual` — runtime state
 - `current_fg`, `watcher.pid`, `hyperwing.log` — watcher and diagnostics
 
@@ -231,7 +234,7 @@ Build a module ZIP locally:
 
 ```sh
 sh tests/sim_test.sh
-zip -r HyperWing-v0.2.6.zip \
+zip -r HyperWing-v0.2.7.zip \
   module.prop customize.sh post-fs-data.sh service.sh uninstall.sh action.sh \
   bin config webroot tools README.md CHANGELOG.md LICENSE docs
 ```
@@ -278,7 +281,7 @@ Release workflow:
 
 ### Offline automated tests (no device changes)
 
-The simulation suite creates a fake sysfs tree and tests mode changes, restore, GPU lock, screen-off behavior, per-game overrides, and strict hold without touching a real device:
+The simulation suite creates a fake sysfs tree and tests mode changes, restore, GPU stack-OPP lock, screen-off behavior, per-game overrides, strict hold, heat-guard hysteresis, and telemetry without touching a real device:
 
 ```sh
 sh tests/sim_test.sh
@@ -343,9 +346,10 @@ su -c 'sh /data/adb/modules/hyperwing/bin/hyperwing status'
 Expected in Mode B:
 
 - Active profile is `game` with `manual=1`.
-- Thermal `sconfig` is `9`.
+- Thermal `sconfig` is `10`.
 - CPU minimum frequencies are raised.
-- GPU OPP lock is active.
+- GPU stack OPP lock is active (for BGMI’s 90% target, index `8`).
+- The log has a `telemetry[apply]` line with temperatures, CPU bounds, GPU state, and cooling states.
 
 Restore:
 
@@ -378,8 +382,8 @@ Expected:
 - `pkg=com.pubg.imobile`
 - `profile=bgmi`
 - `manual=0`
-- Thermal `sconfig` is `9`.
-- GPU OPP lock is active for the BGMI target (index `1`, 90% target on xaga).
+- Thermal `sconfig` is `10`.
+- GPU stack OPP lock is active for the BGMI target (index `8`, about 773 MHz for the 90% target on xaga).
 
 4. Press Home or leave BGMI.
 5. Wait about 5–8 seconds and check status again.
@@ -411,7 +415,7 @@ Expected:
 - `profile=bgmi`
 - Thermal `sconfig` is `10`.
 - CPU floors are set to 55% of hardware maximum.
-- GPU OPP lock is at the maximum level.
+- GPU speed lock holds the top stack OPP (index `0`, 852 MHz on xaga).
 - Leaving the game restores normal mode.
 
 Reset the override after testing:
@@ -442,9 +446,9 @@ Expected:
 
 #### 6. Keep game boost steady (strict hold)
 
-Default `strict_hold=auto` only holds settings in Mode C.
+Default `strict_hold=auto` holds settings in Modes B and C, with the heat guard pausing boost when the phone gets hot.
 
-1. Set BGMI override to Mode C and launch BGMI with cooling ready.
+1. Set BGMI override to Mode C (or use Mode B) and launch BGMI with cooling ready.
 2. While BGMI is active, check:
 
 ```sh
@@ -456,7 +460,7 @@ su -c 'sh /data/adb/modules/hyperwing/bin/hyperwing log 30'
 Expected:
 
 - `sconfig` stays `10`.
-- GPU OPP lock stays active.
+- GPU speed lock stays active while cool; if the heat guard activates, it is released and restored after cooling.
 - The log records a throttled `strict hold re-asserted` summary if heat control tries to lower CPU/GPU settings, plus a session summary on exit.
 
 Optional drift test while Mode C is active and BGMI is in front:
@@ -467,11 +471,11 @@ sleep 4
 su -c 'cat /sys/devices/system/cpu/cpufreq/policy0/scaling_max_freq'
 ```
 
-Expected: the value returns to the Mode C ceiling (`2000000` on xaga) and the log shows `strict hold re-asserted`. Only test this with cooling and in Mode C or with `strict_hold=1`. For Mode B with `strict_hold=auto`, CPU limits remain under normal thermal service control by design.
+Expected: the value returns to the Mode C ceiling (`2000000` on xaga) and the log shows `strict hold re-asserted`. Only test this with cooling. For Mode B with `strict_hold=auto`, CPU limits are held too; if the phone is genuinely hot, the heat guard will instead log `heat guard active`, restore stock CPU/GPU limits and vendor normal `sconfig=0`, and resume only after cooling.
 
 #### 7. Helpers and notifications
 
-- **Stable GPU speed** (default on): launch a game and confirm `fix_target_opp_index` shows a fixed OPP index; exiting leaves it disabled again.
+- **Stable GPU speed** (default on): launch a game and confirm `fix_target_opp_index` shows a fixed STACK OPP index (for example `8` for BGMI Mode B); exiting or entering the heat guard leaves it disabled again.
 - **Lower screen brightness**: enable the helper, set a cap such as 60%, set screen brightness higher than that, launch a game, and confirm brightness is capped while gaming and restored on exit.
 - **Limit charging while gaming**: enable the helper, launch a game, and confirm charging current is capped or charging pauses at the configured battery level, then restores on exit.
 - **Send test notification**: use the button in **Technical details** or run:

@@ -14,11 +14,25 @@ mkdir -p "$R/sys/class/thermal/thermal_message" \
   "$R/proc/gpufreqv2" \
   "$R/sys/class/leds/lcd-backlight" \
   "$R/sys/class/power_supply/battery" \
+  "$R/sys/kernel/thermal" \
+  "$R/sys/class/thermal/thermal_zone0" \
+  "$R/sys/class/thermal/thermal_zone1" \
+  "$R/sys/class/thermal/cooling_device0" \
+  "$R/sys/class/thermal/cooling_device1" \
   "$R/sys/block/sda/queue" \
   "$S" "$F"
 
 printf '%s\n' -1 > "$R/sys/class/thermal/thermal_message/sconfig"
 printf '1\n' > "$R/sys/class/thermal/thermal_message/boost"
+printf '40500\n' > "$R/sys/class/thermal/thermal_message/board_sensor_temp"
+printf 'mtktsAP\n' > "$R/sys/class/thermal/thermal_zone0/type"
+printf '40000\n' > "$R/sys/class/thermal/thermal_zone0/temp"
+printf 'charger_therm\n' > "$R/sys/class/thermal/thermal_zone1/type"
+printf '35000\n' > "$R/sys/class/thermal/thermal_zone1/temp"
+printf 'battery\n' > "$R/sys/class/thermal/cooling_device0/type"
+printf '0\n' > "$R/sys/class/thermal/cooling_device0/cur_state"
+printf 'thermal-cpufreq-0\n' > "$R/sys/class/thermal/cooling_device1/type"
+printf '2\n' > "$R/sys/class/thermal/cooling_device1/cur_state"
 
 mkpol() {
   d=$1; hw=$2; freqs=$3
@@ -37,10 +51,37 @@ mkpol "$R/sys/devices/system/cpu/cpufreq/policy4" 2850000 "500000 1000000 150000
 printf '[GPUFREQ-DEBUG] fixed OPP index is disabled\n' > "$R/proc/gpufreqv2/fix_target_opp_index"
 cat > "$R/proc/gpufreqv2/gpu_working_opp_table" <<'EOF'
 [00] freq: 950000, volt: 80000, vsram: 80000, posdiv: 0, vaging: 0, power: 100
-[01] freq: 900000, volt: 78000, vsram: 78000, posdiv: 0, vaging: 0, power: 95
-[02] freq: 850000, volt: 76000, vsram: 76000, posdiv: 0, vaging: 0, power: 90
-[03] freq: 700000, volt: 70000, vsram: 70000, posdiv: 0, vaging: 0, power: 70
-[04] freq: 500000, volt: 65000, vsram: 65000, posdiv: 0, vaging: 0, power: 50
+[01] freq: 880000, volt: 78000, vsram: 78000, posdiv: 0, vaging: 0, power: 95
+[02] freq: 800000, volt: 76000, vsram: 76000, posdiv: 0, vaging: 0, power: 90
+[03] freq: 610000, volt: 70000, vsram: 70000, posdiv: 0, vaging: 0, power: 70
+[04] freq: 430000, volt: 65000, vsram: 65000, posdiv: 0, vaging: 0, power: 50
+[05] freq: 350000, volt: 60000, vsram: 60000, posdiv: 0, vaging: 0, power: 40
+EOF
+cat > "$R/proc/gpufreqv2/stack_working_opp_table" <<'EOF'
+[00] freq: 852000, volt: 67500, vsram: 75000, posdiv: 2, vaging: 0, power: 1691
+[01] freq: 845000, volt: 66875, vsram: 75000, posdiv: 2, vaging: 0, power: 1638
+[02] freq: 837000, volt: 66875, vsram: 75000, posdiv: 2, vaging: 0, power: 1622
+[03] freq: 830000, volt: 66250, vsram: 75000, posdiv: 2, vaging: 0, power: 1570
+[04] freq: 822000, volt: 66250, vsram: 75000, posdiv: 2, vaging: 0, power: 1554
+[05] freq: 815000, volt: 65625, vsram: 75000, posdiv: 2, vaging: 0, power: 1520
+[06] freq: 807000, volt: 65625, vsram: 75000, posdiv: 2, vaging: 0, power: 1504
+[07] freq: 800000, volt: 65000, vsram: 75000, posdiv: 2, vaging: 0, power: 1455
+[08] freq: 773000, volt: 65000, vsram: 75000, posdiv: 2, vaging: 0, power: 1410
+[09] freq: 747000, volt: 64375, vsram: 75000, posdiv: 2, vaging: 0, power: 1334
+[10] freq: 721000, volt: 64375, vsram: 75000, posdiv: 2, vaging: 0, power: 1289
+[11] freq: 695000, volt: 63750, vsram: 75000, posdiv: 2, vaging: 0, power: 1230
+[12] freq: 668000, volt: 63750, vsram: 75000, posdiv: 2, vaging: 0, power: 1185
+[13] freq: 642000, volt: 63125, vsram: 75000, posdiv: 2, vaging: 0, power: 1115
+[14] freq: 616000, volt: 63125, vsram: 75000, posdiv: 2, vaging: 0, power: 1071
+[15] freq: 590000, volt: 62500, vsram: 75000, posdiv: 2, vaging: 0, power: 1004
+[16] freq: 504000, volt: 59375, vsram: 75000, posdiv: 2, vaging: 0, power: 785
+[17] freq: 436000, volt: 56875, vsram: 75000, posdiv: 2, vaging: 0, power: 618
+[18] freq: 368000, volt: 54375, vsram: 75000, posdiv: 3, vaging: 0, power: 487
+[19] freq: 219000, volt: 48750, vsram: 75000, posdiv: 3, vaging: 0, power: 246
+EOF
+cat > "$R/proc/gpufreqv2/limit_table" <<'EOF'
+[id]          [name]  [priority]  [ceiling]  [floor]  [c_enable]  [f_enable]
+   2      THERMAL_AP           7          0       -1           1           1
 EOF
 printf '4000\n' > "$R/sys/class/leds/lcd-backlight/brightness"
 printf '4095\n' > "$R/sys/class/leds/lcd-backlight/max_brightness"
@@ -48,6 +89,17 @@ printf '6000000\n' > "$R/sys/class/power_supply/battery/constant_charge_current_
 printf '1\n' > "$R/sys/class/power_supply/battery/charging_enabled"
 printf '90\n' > "$R/sys/class/power_supply/battery/capacity"
 printf '380\n' > "$R/sys/class/power_supply/battery/temp"
+printf 'Charging\n' > "$R/sys/class/power_supply/battery/status"
+printf -- '-138000\n' > "$R/sys/class/power_supply/battery/current_now"
+cat > "$R/proc/gpufreqv2/gpufreq_status" <<'EOF'
+[GPUFREQ-DEBUG] Current Status of GPUFREQ
+[GPU-OPP]       Index: 0, Freq: 950000, Volt: 80000, Vsram: 75000
+[STACK-OPP]     Index: 0, Freq: 852000, Volt: 67500, Vsram: 75000
+EOF
+printf '0\n' > "$R/sys/kernel/thermal/is_cpu_limit"
+printf '0\n' > "$R/sys/kernel/thermal/is_gpu_limit"
+printf '40000,852000,852000\n' > "$R/sys/kernel/thermal/gpu_info"
+printf '666666666,666666666,2000000,2850000,450000,500000,2000000,2850000\n' > "$R/sys/kernel/thermal/cpu_info"
 printf '128\n' > "$R/sys/block/sda/queue/read_ahead_kb"
 printf '1\n' > "$R/sys/block/sda/queue/rq_affinity"
 
@@ -96,9 +148,14 @@ hw packages | grep -qx "com.pubg.imobile" || fail "package list missing discover
 hw packages | grep -qx "com.tencent.ig" || fail "package list missing installed PUBG package"
 
 hw apply game --manual >/dev/null
-expect "$(cat "$R/sys/class/thermal/thermal_message/sconfig")" "9" "mode B sconfig"
+expect "$(cat "$R/sys/class/thermal/thermal_message/sconfig")" "10" "mode B sconfig"
 expect "$(awk -F '	' '$1 ~ /thermal_message\/sconfig$/ {print $2}' "$S/snapshot.tsv")" "-1" "snapshot keeps boot sconfig"
-expect "$(cat "$R/proc/gpufreqv2/fix_target_opp_index")" "2" "mode B gpu opp 90%"
+expect "$(cat "$R/proc/gpufreqv2/fix_target_opp_index")" "8" "mode B gpu stack opp 90%"
+grep -q 'telemetry\[apply\] mode=B profile=bgmi' "$S/hyperwing.log" || fail "apply telemetry missing"
+grep -q 'thermal_ap=0' "$S/hyperwing.log" || fail "apply telemetry missing thermal_ap"
+grep -q 'mtktsAP=40C charger=35C' "$S/hyperwing.log" || fail "apply telemetry missing thermal zones"
+grep -q 'gpu_cur=852000' "$S/hyperwing.log" || fail "apply telemetry missing GPU current frequency"
+grep -q 'cooling=thermal-cpufreq-0:2' "$S/hyperwing.log" || fail "apply telemetry missing cooling states"
 expect "$(cat "$R/sys/class/leds/lcd-backlight/brightness")" "2866" "brightness cap 70%"
 expect "$(cat "$R/sys/class/power_supply/battery/constant_charge_current_max")" "1500000" "charge current cap"
 expect "$(cat "$R/sys/block/sda/queue/read_ahead_kb")" "512" "read_ahead"
@@ -141,6 +198,7 @@ hw apply normal >/dev/null
 
 # Mode B with helper_gpu=0 leaves GPU untouched.
 hw mode B >/dev/null
+hw config set helper_gpu 0 >/dev/null
 hw apply game --manual >/dev/null
 expect "$(cat "$R/proc/gpufreqv2/fix_target_opp_index")" "-1" "helper_gpu off leaves GPU"
 hw apply normal >/dev/null
@@ -169,7 +227,8 @@ esac
 EOF
 chmod +x "$F/cmd"
 hw apply game --manual >/dev/null
-expect "$(cat "$R/sys/class/thermal/thermal_message/sconfig")" "9" "PUBGM variant follows selected B"
+expect "$(cat "$R/sys/class/thermal/thermal_message/sconfig")" "10" "PUBGM variant follows selected B"
+expect "$(cat "$R/proc/gpufreqv2/fix_target_opp_index")" "10" "PUBGM variant mode B gpu stack opp 85%"
 expect "$(cat "$R/sys/devices/system/cpu/cpufreq/policy4/scaling_min_freq")" "1000000" "PUBGM variant profile floor 35%"
 hw apply normal >/dev/null
 hw config set game_mode_bgmi default >/dev/null
@@ -190,7 +249,7 @@ hw config set debounce_exit 1 >/dev/null
 hw daemon start >/dev/null
 sleep 2
 expect "$(hw config get thermal_mode)" "B" "mode B before watch"
-expect "$(cat "$R/sys/class/thermal/thermal_message/sconfig")" "9" "watcher applied game mode"
+expect "$(cat "$R/sys/class/thermal/thermal_message/sconfig")" "10" "watcher applied game mode"
 expect "$(cat "$S/active")" "game" "watcher active game"
 
 # Strict hold re-asserts vendor drift while gaming, without replacing the stock snapshot.
@@ -199,10 +258,41 @@ printf '0\n' > "$R/sys/class/thermal/thermal_message/sconfig"
 printf '850000\n' > "$R/sys/devices/system/cpu/cpufreq/policy0/scaling_max_freq"
 printf '[GPUFREQ-DEBUG] fixed OPP index is disabled\n' > "$R/proc/gpufreqv2/fix_target_opp_index"
 sleep 3
-expect "$(cat "$R/sys/class/thermal/thermal_message/sconfig")" "9" "strict hold corrected sconfig drift"
+expect "$(cat "$R/sys/class/thermal/thermal_message/sconfig")" "10" "strict hold corrected sconfig drift"
 expect "$(cat "$R/sys/devices/system/cpu/cpufreq/policy0/scaling_max_freq")" "2000000" "strict hold corrected CPU max drift"
-expect "$(cat "$R/proc/gpufreqv2/fix_target_opp_index")" "2" "strict hold corrected GPU drift"
+expect "$(cat "$R/proc/gpufreqv2/fix_target_opp_index")" "8" "strict hold corrected GPU drift"
 expect "$(grep -c 'thermal_message/sconfig' "$S/snapshot.tsv")" "1" "strict hold did not duplicate snapshot"
+
+# Heat guard: hot VS releases forced CPU/GPU/sconfig; stays active until hysteresis clears.
+printf '49000\n' > "$R/sys/class/thermal/thermal_message/board_sensor_temp"
+sleep 3
+expect "$( [ -f "$S/hold_guard" ] && echo yes || echo no )" "yes" "heat guard entered on hot VS"
+expect "$(cat "$R/sys/class/thermal/thermal_message/sconfig")" "0" "heat guard restored vendor normal sconfig"
+expect "$(cat "$R/proc/gpufreqv2/fix_target_opp_index")" "-1" "heat guard released GPU lock"
+expect "$(cat "$R/sys/devices/system/cpu/cpufreq/policy0/scaling_min_freq")" "400000" "heat guard released CPU floor"
+grep -q 'heat guard active' "$S/hyperwing.log" || fail "heat guard entry not logged"
+printf '48000\n' > "$R/sys/class/thermal/thermal_message/board_sensor_temp"
+sleep 3
+expect "$( [ -f "$S/hold_guard" ] && echo yes || echo no )" "yes" "heat guard hysteresis holds until cooled"
+expect "$(cat "$R/sys/class/thermal/thermal_message/sconfig")" "0" "heat guard keeps vendor normal while warm"
+printf '46000\n' > "$R/sys/class/thermal/thermal_message/board_sensor_temp"
+sleep 3
+expect "$( [ -f "$S/hold_guard" ] && echo yes || echo no )" "no" "heat guard cleared after cooling"
+expect "$(cat "$R/sys/class/thermal/thermal_message/sconfig")" "10" "heat guard resumed gaming sconfig"
+expect "$(cat "$R/proc/gpufreqv2/fix_target_opp_index")" "8" "heat guard resumed GPU lock"
+expect "$(cat "$R/sys/devices/system/cpu/cpufreq/policy0/scaling_min_freq")" "800000" "heat guard resumed CPU floor"
+grep -q 'heat guard cleared' "$S/hyperwing.log" || fail "heat guard clear not logged"
+# Battery temperature guard entry and recovery.
+printf '460\n' > "$R/sys/class/power_supply/battery/temp"
+sleep 3
+expect "$( [ -f "$S/hold_guard" ] && echo yes || echo no )" "yes" "heat guard entered on hot battery"
+expect "$(cat "$R/sys/class/thermal/thermal_message/sconfig")" "0" "battery heat guard restored vendor normal sconfig"
+grep -q 'battery=46C' "$S/hyperwing.log" || fail "battery heat guard reason not logged"
+printf '380\n' > "$R/sys/class/power_supply/battery/temp"
+sleep 3
+expect "$( [ -f "$S/hold_guard" ] && echo yes || echo no )" "no" "battery heat guard cleared after cooling"
+expect "$(cat "$R/sys/class/thermal/thermal_message/sconfig")" "10" "battery heat guard resumed gaming sconfig"
+printf '40500\n' > "$R/sys/class/thermal/thermal_message/board_sensor_temp"
 
 # Screen off restores stock even while the game stays foreground.
 cat > "$F/dumpsys" <<'EOF'
@@ -232,7 +322,7 @@ EOF
 chmod +x "$F/dumpsys"
 sleep 3
 expect "$(cat "$S/active")" "game" "screen-on re-applied game mode"
-expect "$(cat "$R/sys/class/thermal/thermal_message/sconfig")" "9" "screen-on re-applied sconfig"
+expect "$(cat "$R/sys/class/thermal/thermal_message/sconfig")" "10" "screen-on re-applied sconfig"
 expect "$(cat "$R/sys/devices/system/cpu/cpufreq/policy0/scaling_min_freq")" "800000" "screen-on re-applied CPU floor"
 
 # Make foreground report launcher
@@ -252,7 +342,7 @@ expect "$(cat "$S/active")" "normal" "watcher active normal"
 expect "$(cat "$R/sys/devices/system/cpu/cpufreq/policy0/scaling_max_freq")" "2000000" "final restore CPU max"
 expect "$(cat "$R/proc/gpufreqv2/fix_target_opp_index")" "-1" "final restore GPU"
 
-# Per-game override switches automatically, and strict_hold=auto holds Mode C only.
+# Per-game override switches automatically, and strict_hold=auto holds Relaxed/Extreme modes.
 hw config set strict_hold auto >/dev/null
 hw config set game_mode_bgmi C >/dev/null
 cat > "$F/cmd" <<'EOF'
@@ -278,14 +368,14 @@ expect "$(cat "$R/sys/class/thermal/thermal_message/sconfig")" "10" "auto hold C
 expect "$(cat "$R/sys/devices/system/cpu/cpufreq/policy0/scaling_max_freq")" "2000000" "auto hold C corrects CPU drift"
 expect "$(cat "$R/proc/gpufreqv2/fix_target_opp_index")" "0" "auto hold C corrects GPU drift"
 
-# Switching the override back to default re-applies Mode B; auto hold then leaves CPU to the thermal service.
+# Switching the override back to default re-applies Mode B; auto hold keeps Mode B steady too.
 hw config set game_mode_bgmi Default >/dev/null
 expect "$(hw config get game_mode_bgmi)" "default" "override normalization is case-insensitive"
 expect "$(cat "$S/active_mode")" "B" "override reset re-applies selected B while active"
-expect "$(cat "$R/sys/class/thermal/thermal_message/sconfig")" "9" "override reset B sconfig"
+expect "$(cat "$R/sys/class/thermal/thermal_message/sconfig")" "10" "override reset B sconfig"
 printf '850000\n' > "$R/sys/devices/system/cpu/cpufreq/policy0/scaling_max_freq"
 sleep 3
-expect "$(cat "$R/sys/devices/system/cpu/cpufreq/policy0/scaling_max_freq")" "850000" "auto hold leaves Mode B CPU managed by thermal service"
+expect "$(cat "$R/sys/devices/system/cpu/cpufreq/policy0/scaling_max_freq")" "2000000" "auto hold keeps Mode B CPU steady"
 cat > "$F/cmd" <<'EOF'
 #!/bin/sh
 case "$1 $2" in

@@ -287,6 +287,7 @@
     $("diagSconfig").textContent = state.sconfig_path || "-";
     $("diagSconfigCur").textContent = state.sconfig_current || "-";
     $("diagGpuLock").textContent = state.gpu_lock || "-";
+    $("diagGuard").textContent = state.guard === "active" ? "Active — boost paused for cooling" : "Ready";
     $("diagScreen").textContent = state.screen_on === "0" ? "Off" : "On";
     var bat = (state.battery_capacity || "-") + "%";
     if (state.battery_temp && state.battery_temp !== "-") {
@@ -348,10 +349,10 @@
     if (pendingOverrideId) {
       var name = gameName(pendingOverrideId.replace("game_mode_", ""));
       $("modalTitle").textContent = "Use Extreme mode for " + name + "?";
-      $("modalBody").textContent = "When this game is open, HyperWing will automatically use Extreme mode. Extreme relaxes your phone's heat protection for maximum performance. The Redmi K50i can get very hot, drain the battery faster, stutter when hot or shut down unexpectedly. Use a cooler and continue only if you accept this risk.";
+      $("modalBody").textContent = "When this game is open, HyperWing will automatically use Extreme mode. Extreme uses the relaxed heat policy with higher CPU and GPU targets for maximum performance. The Redmi K50i can get very hot, drain the battery faster, stutter when hot or shut down unexpectedly. The heat guard pauses boost if the phone gets too hot, but battery and hardware protection still apply. Use a cooler and continue only if you accept this risk.";
     } else {
       $("modalTitle").textContent = "Enable Extreme mode?";
-      $("modalBody").textContent = "Extreme mode relaxes your phone's heat protection for maximum performance. The Redmi K50i can get very hot, drain the battery faster, stutter when hot or shut down unexpectedly. Use a cooler and continue only if you accept this risk.";
+      $("modalBody").textContent = "Extreme mode uses the relaxed heat policy with higher CPU and GPU targets for maximum performance. The Redmi K50i can get very hot, drain the battery faster, stutter when hot or shut down unexpectedly. The heat guard pauses boost if the phone gets too hot, but battery and hardware protection still apply. Use a cooler and continue only if you accept this risk.";
     }
     $("modalConfirm").checked = false;
     $("modalOk").disabled = true;

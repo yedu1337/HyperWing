@@ -86,13 +86,13 @@
           </button>
           <button type="button" class="mode-card" data-mode="B" role="radio" aria-checked="false">
             <span class="mode-top"><span class="mode-badge">B</span><strong>Relaxed Gaming</strong></span>
-            <span class="mode-desc">More CPU and GPU power for smoother play, while your phone still manages heat. Recommended for long sessions.</span>
-            <span class="mode-meta">Gaming heat balance · Higher CPU floor · Strong GPU boost</span>
+            <span class="mode-desc">Moderate CPU and GPU boost for smoother play. Uses the same relaxed heat policy as Extreme at lower power targets, and pauses boost automatically if the phone gets too hot. Recommended for long sessions.</span>
+            <span class="mode-meta">Relaxed heat policy · Moderate CPU floor · 85% GPU</span>
           </button>
           <button type="button" class="mode-card mode-danger" data-mode="C" role="radio" aria-checked="false">
             <span class="mode-top"><span class="mode-badge">C</span><strong>Extreme</strong><span class="warn-tag">HIGH HEAT</span></span>
-            <span class="mode-desc">Maximum performance with heat protection relaxed. The phone can get very hot, drain faster or shut down unexpectedly. Use a cooler.</span>
-            <span class="mode-meta">Reduced heat protection · High CPU floor · Maximum GPU</span>
+            <span class="mode-desc">Maximum performance with the relaxed heat policy and higher CPU/GPU targets. The phone can get very hot, drain faster or shut down unexpectedly. Use a cooler. Pauses boost automatically if the phone gets too hot.</span>
+            <span class="mode-meta">Relaxed heat policy · High CPU floor · Full GPU</span>
           </button>
         </div>
         <div id="modeNote" class="note"></div>
@@ -185,11 +185,11 @@
           <div class="row">
             <div>
               <strong>Keep game boost steady</strong>
-              <small>Stops the phone's heat control from lowering the game performance settings while you play. Automatic uses this only for Extreme mode, where it matters most.</small>
-              <span class="mini-status">Automatic = Extreme mode only · Always on = every gaming mode</span>
+              <small>Stops the phone's heat control from lowering the game performance settings while you play. Automatic uses this for Relaxed Gaming and Extreme. If the phone gets too hot, the heat guard pauses the boost and returns the normal heat policy until it cools.</small>
+              <span class="mini-status">Automatic = Relaxed Gaming + Extreme · Pauses automatically when hot</span>
             </div>
             <select id="strict_hold" class="text-input compact-select" aria-label="Keep game boost steady">
-              <option value="auto">Automatic (Extreme only)</option>
+              <option value="auto">Automatic (Relaxed + Extreme)</option>
               <option value="1">Always on</option>
               <option value="0">Off</option>
             </select>
@@ -281,6 +281,11 @@
               <small>Shows whether the GPU is held at a fixed speed level or free to adjust itself.</small>
             </div>
             <div>
+              <span>Heat guard</span>
+              <strong id="diagGuard">-</strong>
+              <small>Whether HyperWing is pausing the game boost because the phone is too hot. It resumes automatically after the phone cools.</small>
+            </div>
+            <div>
               <span>Screen state</span>
               <strong id="diagScreen">-</strong>
               <small>Used to restore normal settings when the screen turns off and resume gaming mode when it turns on.</small>
@@ -318,7 +323,7 @@
   <div id="modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
     <div class="modal-card">
       <h3 id="modalTitle">Enable Extreme mode?</h3>
-      <p id="modalBody">Extreme mode relaxes your phone's heat protection for maximum performance. The Redmi K50i can get very hot, drain the battery faster, stutter when hot or shut down unexpectedly. Use a cooler and continue only if you accept this risk.</p>
+      <p id="modalBody">Extreme mode uses the relaxed heat policy with higher CPU and GPU targets for maximum performance. The Redmi K50i can get very hot, drain the battery faster, stutter when hot or shut down unexpectedly. The heat guard pauses boost if the phone gets too hot, but battery and hardware protection still apply. Use a cooler and continue only if you accept this risk.</p>
       <label class="check-row">
         <input type="checkbox" id="modalConfirm">
         <span>I understand the heat risk and want to use Extreme mode.</span>

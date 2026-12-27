@@ -1,5 +1,24 @@
 # Changelog
 
+## v0.2.7
+
+### Fixed
+
+- Fixed GPU speed lock selection on MT6895: `fix_target_opp_index` fixes a **STACK OPP** index, not an index into the 6-entry `gpu_working_opp_table`. HyperWing now selects from `stack_working_opp_table`, so Mode B/90% picks stack index 8 (~773 MHz), Mode B/85% picks index 10 (~721 MHz), and Mode C/100% picks index 0 (852 MHz). Restore still writes back the exact original state (`-1` or fixed index).
+- Moved Mode B from vendor TGAME (`sconfig=9`) to the relaxed `sconfig=10` policy with a lower CPU floor and GPU target than Mode C. On xaga, TGAME’s 44–48 °C CPU/GPU throttling steps and CPU6/7 hotplug were causing rapid 2.05↔2.35 GHz oscillation and stutter; NOLIMITS also has a severe 51 °C CPU cliff, so the new heat guard handles hot conditions explicitly.
+- Fixed `strict_hold=auto` to cover both Relaxed Gaming (B) and Extreme (C), instead of Mode C only.
+
+### Added
+
+- Heat guard for Modes B and C: when virtual-sensor temperature reaches ~49 °C or battery temperature reaches ~46 °C, HyperWing releases forced CPU/GPU limits back to their saved stock values, writes vendor normal `sconfig=0`, and pauses strict hold so vendor and hardware heat control can act. It resumes boost only after cooling to ~47 °C VS and ~44 °C battery (hysteresis), logs entry/clear events, and restores the expected gaming `sconfig` on resume. The stock snapshot is preserved for normal exit restore.
+- Compact periodic telemetry (every ~30 s while gaming, plus on apply/exit): VS/battery/mtktsAP/charger temperatures, capacity/status/current, `is_cpu_limit`/`is_gpu_limit`, per-cluster CPU min/current/max, GPU fixed index/current stack frequency/`gpu_info`/`THERMAL_AP` ceiling, active cooling states, `sconfig`, strict-hold mode, and guard state. Missing nodes are handled safely, and existing log rotation bounds growth.
+- Diagnostics `Heat guard` status in the WebUI and CLI status output.
+
+### Changed
+
+- WebUI, README, and device notes now explain honestly that both B and C use the relaxed vendor heat policy, how the heat guard works, how GPU stack OPP locks bypass vendor `THERMAL_AP` ceilings while held, and why charging during long sessions adds heat.
+- Offline simulation tests now cover the stack OPP table, Mode B `sconfig=10`, BGMI/PUBGM GPU stack indices, B/C automatic strict hold, heat-guard entry/hysteresis/resume with sconfig and GPU/CPU release, and telemetry fields.
+
 ## v0.2.6
 
 ### Fixed
